@@ -84,7 +84,7 @@ ${PROPOSAL_SCHEMA}`;
   try { text = await runClaude(buildPrompt(req), ['WebFetch'], 12); }
   catch (e) { fail(e.message); }
   const p = extractJson(text, '{', '}');
-  if (!p || !p.title) fail('JSON 파싱 불가');
+  if (!p || !p.title) { log(`[${reqId}] 응답 앞부분: ${String(text || '').replace(/\s+/g, ' ').slice(0, 400)}`); fail('JSON 파싱 불가'); }
 
   const rids = (req.research || []).map(r => String(r.id || '')).filter(Boolean);
   const item = normalize(p, {
