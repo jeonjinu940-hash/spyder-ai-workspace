@@ -109,6 +109,8 @@ table.tbl { width: 100%; border-collapse: collapse; min-width: 820px; }
 
 /* Proposal */
 .p-wrap { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
+/* 제안 목록: 오른쪽 내용과 따로 스크롤 (화면 높이에 고정) */
+.p-list { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .p-item { display: block; width: 100%; text-align: left; padding: 15px 16px; border-radius: 12px; border: 1px solid transparent; transition: .12s; }
 .p-item:hover { background: var(--line-soft); }
 .p-item.on { background: #fff; border-color: var(--ink); box-shadow: var(--shadow); }
@@ -248,6 +250,7 @@ textarea.input { height: auto; min-height: 84px; padding: 10px 12px; resize: ver
   .g4 { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .g3 { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .p-wrap, .k-wrap { grid-template-columns: 1fr; }
+  .p-list { position: static; max-height: 50vh; }
 }
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; }

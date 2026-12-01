@@ -461,7 +461,7 @@
         ${type === 'marketing' ? `<button class="btn" data-act="newProposal">${icon('plus', 'icon-sm')} 새 기획안</button>` : ''}
       </div>
       <div class="p-wrap">
-        <div class="panel" style="padding:10px">
+        <div class="panel p-list" style="padding:10px">
           ${list.length ? list.slice(0, ui.pLimit).map(x => `
             <button class="p-item ${x.id === ui.pSel ? 'on' : ''}" data-act="pSel" data-id="${x.id}">
               <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="badge ${pStatusTone[x.status] || ''}">${esc(x.status)}</span>${prioBadge(x.priority)}${type === 'sns' && x.format ? `<span class="badge b-line">${esc(x.format)}</span>` : ''}</div>
@@ -768,7 +768,9 @@
       </a>`).join('');
     $('#crumb').textContent = R.sub;
     $('#title').textContent = R.title || 'Dashboard';
+    const listTop = document.querySelector('.p-list')?.scrollTop || 0;
     $('#view').innerHTML = R.view();
+    const pl = document.querySelector('.p-list'); if (pl) pl.scrollTop = listTop;
     document.title = `${R.title || 'Dashboard'} · BASEBALL COMBINE`;
   }
 
@@ -1001,7 +1003,7 @@
     aiWrite: el => requestAI(el.dataset.id),
 
     pFilter: el => { ui.pFilter = el.dataset.v; ui.pSel = null; ui.pLimit = 50; render(); },
-    pSel: el => { ui.pSel = el.dataset.id; render(); },
+    pSel: el => { ui.pSel = el.dataset.id; render(); const w = document.querySelector('.p-wrap'); if (w && w.getBoundingClientRect().top < 0) w.scrollIntoView({ block: 'start' }); },
     pTab: el => { ui.pTab = el.dataset.v; ui.pSel = null; ui.pFilter = '전체'; ui.pLimit = 50; render(); },
     pMore: () => { ui.pLimit += 50; render(); },
     goProposal: el => { ui.pTab = el.dataset.type; ui.pFilter = '전체'; ui.pSel = el.dataset.id; location.hash = '#/proposal'; render(); },

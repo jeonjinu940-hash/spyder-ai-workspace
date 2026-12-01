@@ -325,7 +325,7 @@
         ${Object.keys(F).map(f => `<button class="chip ${ui.pFilter === f ? 'on' : ''}" data-act="pFilter" data-v="${f}">${f} ${all.filter(F[f]).length}</button>`).join('')}
       </div>
       <div class="p-wrap">
-        <div class="panel" style="padding:10px">
+        <div class="panel p-list" style="padding:10px">
           ${list.length ? list.slice(0, ui.pLimit).map(x => `
             <button class="p-item ${x.id === ui.pSel ? 'on' : ''}" data-act="pSel" data-id="${x.id}">
               <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="badge ${pStatusTone[x.status] || ''}">${esc(x.status)}</span>${prioBadge(x.priority)}${x.area ? `<span class="badge b-line">${esc(x.area)}</span>` : ''}</div>
@@ -454,7 +454,9 @@
       </a>`).join('');
     $('#crumb').textContent = R.sub;
     $('#title').textContent = R.title || 'Dashboard';
+    const listTop = document.querySelector('.p-list')?.scrollTop || 0;
     $('#view').innerHTML = R.view();
+    const pl = document.querySelector('.p-list'); if (pl) pl.scrollTop = listTop;
     document.title = `${R.title || 'Dashboard'} · CSR`;
   }
 
@@ -692,7 +694,7 @@
     aiWrite: el => requestAI(el.dataset.id),
 
     pFilter: el => { ui.pFilter = el.dataset.v; ui.pSel = null; ui.pLimit = 50; render(); },
-    pSel: el => { ui.pSel = el.dataset.id; render(); },
+    pSel: el => { ui.pSel = el.dataset.id; render(); const w = document.querySelector('.p-wrap'); if (w && w.getBoundingClientRect().top < 0) w.scrollIntoView({ block: 'start' }); },
     pMore: () => { ui.pLimit += 50; render(); },
     goProposal: el => { closeModal(); ui.pFilter = '전체'; ui.pSel = el.dataset.id; if (location.hash === '#/proposal') render(); else location.hash = '#/proposal'; },
     newProposal: () => openProposalForm(null),
