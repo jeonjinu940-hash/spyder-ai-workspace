@@ -80,10 +80,13 @@ ${PROPOSAL_SCHEMA}`;
   const label = (req.research && req.research[0] && (req.research[0].org || req.research[0].title)) || (req.draft && req.draft.title) || '';
   log(`[${reqId}] 작성 시작 — ${label}`);
 
-  let text;
-  try { text = await runClaude(buildPrompt(req), ['WebFetch'], 12); }
-  catch (e) { fail(e.message); }
-  const p = extractJson(text, '{', '}');
+  let text, p = null;
+  for (let attempt = 1; attempt <= 2 && !(p && p.title); attempt++) {   // 응답 형식이 어긋나면 한 번 더 작성
+    try { text = await runClaude(buildPrompt(req), ['WebFetch'], 12); }
+    catch (e) { fail(e.message); }
+    p = extractJson(text, '{', '}');
+    if (!(p && p.title) && attempt === 1) log(`[${reqId}] 응답 형식 오류 — 다시 작성`);
+  }
   if (!p || !p.title) { log(`[${reqId}] 응답 앞부분: ${String(text || '').replace(/\s+/g, ' ').slice(0, 400)}`); fail('JSON 파싱 불가'); }
 
   const rids = (req.research || []).map(r => String(r.id || '')).filter(Boolean);
