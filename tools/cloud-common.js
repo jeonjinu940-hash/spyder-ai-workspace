@@ -17,9 +17,10 @@ const SITE_FILES = ['index.html', 'projects.js', 'combine/index.html', 'combine/
 const SITE_DIRS = ['assets'];
 /* 클라우드에서 실행할 코드 */
 const CODE_FILES = ['tools/claude-runner.js', 'tools/research-agent.js', 'tools/proposal-agent.js', 'tools/csr-common.js',
-  'tools/csr-research-agent.js', 'tools/csr-proposal-agent.js', 'tools/deck-agent.js', 'tools/deck-spec.js', 'tools/combine-data.js', 'tools/cloud-common.js', 'tools/cloud-config.json', 'tools/cloud-run.js', 'tools/web-gate.js'];
+  'tools/csr-research-agent.js', 'tools/csr-proposal-agent.js', 'tools/deck-agent.js', 'tools/deck-spec.js', 'tools/combine-data.js', 'tools/cloud-common.js', 'tools/cloud-config.json', 'tools/cloud-run.js', 'tools/web-gate.js',
+  'tools/relay.js', 'tools/cloud-develop.js', 'tools/csr-develop-agent.js', 'tools/combine-develop-agent.js'];
 /* [원본 경로(tools/cloud/...), 저장소 경로] */
-const MAPPED_FILES = [['tools/cloud/hourly.yml', '.github/workflows/hourly.yml'], ['tools/cloud/gitignore.txt', '.gitignore'], ['tools/cloud/README.md', 'README.md']];
+const MAPPED_FILES = [['tools/cloud/hourly.yml', '.github/workflows/hourly.yml'], ['tools/cloud/develop.yml', '.github/workflows/develop.yml'],['tools/cloud/gitignore.txt', '.gitignore'], ['tools/cloud/README.md', 'README.md']];
 
 /* 외부 공유용 부분 사이트 (docs/<id>/) — 해당 데이터만 별도 비밀번호로 암호화.
    비밀번호: PC 는 tools/state/<id>-password.txt, 클라우드는 메인 암호화 묶음의 sharePw 로 전달 (별도 Secret 불필요) */
@@ -179,7 +180,7 @@ function buildWeb(srcRoot, outDir, enc, bundle) {
     let senc = prevShare[s.id];
     if (pw && bundle.files) {
       const files = Object.fromEntries(s.data.filter(r => bundle.files[r]).map(r => [r, bundle.files[r]]));
-      senc = encryptBundle({ files }, pw, senc);
+      senc = encryptBundle(bundle.relay ? { files, relay: bundle.relay } : { files }, pw, senc);
     }
     if (!senc) continue;
     const dir = path.join(outDir, s.id);
@@ -188,6 +189,16 @@ function buildWeb(srcRoot, outDir, enc, bundle) {
     fs.writeFileSync(path.join(dir, 'index.html'),
       `<!doctype html><meta charset="utf-8"><title>SPYDER</title><meta http-equiv="refresh" content="0; url=${s.home}"><script>location.replace('${s.home}' + location.hash)</script>`, 'utf8');
   }
+}
+
+/* 암호화 묶음 = 데이터 파일 + 부가 정보(공유 비밀번호 sharePw, 웹 요청 중계 relay) — 이전 묶음의 부가 정보를 이어받음 */
+function makeBundle(files, ...sources) {
+  const b = { files };
+  for (const k of ['sharePw', 'relay']) {
+    const v = Object.assign({}, ...sources.map(s => (s && s[k]) || {}));   // 뒤쪽 출처 우선
+    if (Object.keys(v).length) b[k] = v;
+  }
+  return b;
 }
 
 /* PC: tools/state/<id>-password.txt 에서 공유 비밀번호 읽기 */
@@ -205,5 +216,5 @@ const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8'))
 module.exports = {
   CONFIG, DATA_FILES, SITE_FILES, SITE_DIRS, CODE_FILES, MAPPED_FILES, PC_MARK, CLOUD_MARK, ENC_FILE, SHARES,
   readJsFile, writeJsFile, mergeData, maskRecords, encryptBundle, decryptBundle, readEnc, collect,
-  copyFile, copyDir, buildWeb, readJson, sharePasswords,
+  copyFile, copyDir, buildWeb, readJson, sharePasswords, makeBundle,
 };

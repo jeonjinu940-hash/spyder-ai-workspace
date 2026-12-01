@@ -1,0 +1,33 @@
+# 원본: OneDrive tools/cloud/develop.yml (tools/cloud-sync.js 가 .github/workflows/ 로 복사)
+# 10분마다 웹(휴대폰·외부 공유 링크)의 AI 기획안 작성 요청 확인 → PC 가 꺼져 있거나 15분 넘게 처리 안 된 요청을 클라우드에서 작성
+name: web-develop
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: web-develop
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: gate
+        run: node tools/cloud-develop.js --check
+        env:
+          WEB_PASSWORD: ${{ secrets.WEB_PASSWORD }}
+      - if: steps.gate.outputs.run == 'true'
+        run: npm install -g @anthropic-ai/claude-code
+      - if: steps.gate.outputs.run == 'true'
+        run: node tools/cloud-develop.js --run
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          WEB_PASSWORD: ${{ secrets.WEB_PASSWORD }}
+          CLAUDE_BIN: claude

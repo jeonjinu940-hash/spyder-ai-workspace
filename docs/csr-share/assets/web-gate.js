@@ -64,6 +64,8 @@
       try { data = await decrypt(enc, pw); store.set(pw); } catch { pw = null; wrong = true; store.set(null); }
     }
     for (const f of Object.values(data.files)) window[f.global] = f.data;
+    window.SPYDER_RELAY = data.relay || null;   // 웹에서 AI 기획안 작성 요청 보내는 곳 (tools/relay.js)
+    window.SPYDER_WEB = true;
     await runWaiting();
 
     // 새 데이터가 올라오면(매시간) 자동 새로고침

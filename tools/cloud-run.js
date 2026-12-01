@@ -55,7 +55,7 @@ for (let i = 1; i <= 4; i++) {
     files[rel] = rel === 'combine/records.js' || rel === 'csr/activities.js' ? (r || m) : C.mergeData(rel, r, m);   // 같은 항목은 PC(원격) 우선
     if (!files[rel]) delete files[rel];
   }
-  const out = remote && remote.sharePw ? { files, sharePw: remote.sharePw } : { files };   // 공유 사이트 비밀번호 유지
+  const out = C.makeBundle(files, remote);   // 공유 사이트 비밀번호·웹 요청 중계 정보 유지
   const enc = C.encryptBundle(out, pw, prev);
   if (prev && enc === prev) { log('변경 없음'); break; }
   C.buildWeb(ROOT, path.join(ROOT, 'docs'), enc, out);
