@@ -32,7 +32,7 @@ async function pending(bundle) {
   const pc = C.readJson(path.join(ROOT, C.PC_MARK), null);
   const pcOff = !pc || (Date.now() - Date.parse(pc.at)) / 60000 > C.CONFIG.pcFreshMinutes;
   const list = requests.filter(r => WS[r.ws] && relay.isOpen(state[r.reqId]) && !hasResult(bundle.files, r.ws, r.reqId)
-    && (pcOff || Date.now() - r.time > PC_WAIT_MS));
+    && (pcOff || r.req.target === 'cloud' || Date.now() - r.time > PC_WAIT_MS));
   log(`웹 요청 ${requests.length}건, 처리 대기 ${list.length}건 (PC ${pcOff ? '꺼짐' : '켜짐'})`);
   return { url, list };
 }

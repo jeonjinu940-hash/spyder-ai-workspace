@@ -75,7 +75,27 @@
 
   /* ───────── AI 기획안 작성 요청 (tools/local-server.js → 담당 기기의 csr-develop-agent.js) ───────── */
   const AI_API = 'http://127.0.0.1:47821';
-  const AI_TIMEOUT_MS = 40 * 60 * 1000;
+  // 웹 버전(휴대폰·외부 공유 링크): 이 PC 대신 중계(tools/relay.js)로 요청 → 담당 PC 또는 클라우드가 작성
+  const RELAY = window.SPYDER_WEB ? (window.SPYDER_RELAY && window.SPYDER_RELAY.url) || '' : null;
+  const AI_TIMEOUT_MS = (RELAY !== null ? 90 : 40) * 60 * 1000;
+  const cut = (s, n) => String(s || '').slice(0, n);
+  /* 중계 메시지는 4KB 이하 — 이미 공유된 사례는 id 만, 직접 추가한 사례·초안은 길이를 줄여 보냄 */
+  function relayMessage(body) {
+    const known = new Set((RES().items || []).map(r => r.id));
+    const own = body.research.filter(r => !known.has(r.id));
+    for (const lim of [400, 200, 100, 50]) {
+      const d = body.draft;
+      const msg = {
+        kind: 'develop', ws: 'csr', reqId: body.reqId, replaces: body.replaces,
+        rids: body.research.filter(r => known.has(r.id)).map(r => r.id),
+        research: own.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'url' ? v : cut(v, lim)]))),
+        draft: { ...Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'actions').map(([k, v]) => [k, cut(v, lim)])), actions: (d.actions || []).slice(0, 10).map(a => cut(a, lim / 2)) },
+      };
+      const s = JSON.stringify(msg);
+      if (new TextEncoder().encode(s).length < 3900) return s;
+    }
+    throw new Error('요청 내용이 너무 깁니다. 초안을 줄여 다시 시도하세요.');
+  }
   const pendingDrafts = () => store.newProposals.filter(p => p.aiReq && p.aiState === 'pending');
   const researchPayload = r => ({ id: r.id, org: r.org, region: r.region, category: r.category, title: r.title, source: r.source, url: r.url,
     summary: r.summary, result: r.result, insight: r.insight, apply: r.apply, revenueLink: r.revenueLink });
@@ -92,15 +112,22 @@
       draft: { title: p.title, background: p.background, goal: p.goal, target: p.target, strategy: p.strategy, revenueModel: p.revenueModel, actions: p.actions || [] },
     };
     try {
-      // text/plain 으로 보내 사전 요청(preflight) 없이 전달
-      const res = await fetch(`${AI_API}/csr/develop`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
-      const j = await res.json();
-      if (!j.ok) throw new Error(j.error || '요청 거부');
-      Object.assign(d, { aiReq: reqId, aiState: 'pending', aiAt: new Date().toISOString(), aiError: '' });
+      if (RELAY !== null) {
+        if (!RELAY) throw new Error('웹 AI 작성 연결 정보가 아직 없습니다. 잠시 후(최대 10분) 새로고침해 다시 시도하세요.');
+        const res = await fetch(RELAY, { method: 'POST', body: relayMessage(body) });
+        if (!res.ok) throw new Error(`AI 작성 요청을 보내지 못했습니다 (${res.status}). 잠시 후 다시 시도하세요.`);
+      } else {
+        // text/plain 으로 보내 사전 요청(preflight) 없이 전달
+        const res = await fetch(`${AI_API}/csr/develop`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
+        const j = await res.json();
+        if (!j.ok) throw new Error(j.error || '요청 거부');
+      }
+      Object.assign(d, { aiReq: reqId, aiState: 'pending', aiAt: new Date().toISOString(), aiError: '', aiStep: '' });
       save(); render();
-      toast('AI가 기획안을 작성하고 있습니다. 보통 2~5분 뒤 자동으로 채워집니다.');
+      toast(RELAY !== null ? 'AI가 기획안을 작성합니다. 보통 3~6분(PC가 꺼져 있으면 최대 30분) 뒤 자동으로 채워집니다.' : 'AI가 기획안을 작성하고 있습니다. 보통 2~5분 뒤 자동으로 채워집니다.');
     } catch (e) {
-      Object.assign(d, { aiState: 'failed', aiError: e.message && !/fetch/i.test(e.message) ? e.message : '이 PC의 자동화 프로그램에 연결할 수 없습니다. "자동화 등록 (이 PC).cmd" 실행 여부를 확인하세요.' });
+      Object.assign(d, { aiState: 'failed', aiError: e.message && !/fetch/i.test(e.message) ? e.message
+        : RELAY !== null ? '인터넷 연결을 확인한 뒤 다시 시도하세요.' : '이 PC의 자동화 프로그램에 연결할 수 없습니다. "자동화 등록 (이 PC).cmd" 실행 여부를 확인하세요.' });
       save(); render();
       toast('AI 작성 요청에 실패했습니다. 초안은 직접 편집할 수 있습니다.');
     }
@@ -134,11 +161,23 @@
     const list = pendingDrafts();
     if (!list.length) return;
     let st;
-    try { st = await (await fetch(`${AI_API}/csr/develop/status?ids=${list.map(d => d.aiReq).join(',')}`)).json(); } catch { return; }
+    if (RELAY) {
+      // 중계 주제의 상태 메시지 (queued → working → done | failed:사유)
+      const since = Math.floor(Math.min(...list.map(d => Date.parse(d.aiAt))) / 1000) - 60;
+      let text;
+      try { text = await (await fetch(`${RELAY}/json?poll=1&since=${since}`)).text(); } catch { return; }
+      st = {};
+      for (const line of text.split('\n')) {
+        try { const m = JSON.parse(line); const x = m.event === 'message' && JSON.parse(m.message); if (x && x.kind === 'status') st[x.reqId] = x.state; } catch {}
+      }
+    } else if (RELAY === null) {
+      try { st = await (await fetch(`${AI_API}/csr/develop/status?ids=${list.map(d => d.aiReq).join(',')}`)).json(); } catch { return; }
+    } else return;
     let changed = false, finished = false;
     for (const d of list) {
       const s = st[d.aiReq] || '';
-      if (s === 'done') finished = true;
+      if (s === 'done' && RELAY) { if (d.aiStep !== 'done') { d.aiStep = 'done'; changed = true; } }   // 새 데이터가 올라오면 웹 버전이 자동 새로고침
+      else if (s === 'done') finished = true;
       else if (s.startsWith('failed')) { Object.assign(d, { aiState: 'failed', aiError: s.slice(7) || 'AI 작성 실패' }); changed = true; }
       else if ((s === 'queued' || s === 'working') && d.aiStep !== s) { d.aiStep = s; changed = true; }
     }
@@ -350,8 +389,8 @@
   const aiBanner = p => {
     if (p.ai) return '';
     if (p.aiState === 'pending') return `
-      <div class="ai-state"><span class="spin"></span><div class="grow"><b>AI가 기획안을 작성하고 있습니다 · ${p.aiStep === 'working' ? '작성 중' : '대기 중'}</b>
-        <span class="muted">근거 사례 원문과 인천유나이티드 2026 활동을 분석해 전략·매출 연결 구조·실행 방안·예산·KPI를 채웁니다. 보통 2~5분, 완료되면 이 초안이 AI 기획안으로 자동 교체됩니다.</span></div></div>`;
+      <div class="ai-state"><span class="spin"></span><div class="grow"><b>AI가 기획안을 작성하고 있습니다 · ${p.aiStep === 'done' ? '작성 완료, 화면에 반영하는 중' : p.aiStep === 'working' ? '작성 중' : p.aiStep === 'queued' ? '접수됨' : '대기 중'}</b>
+        <span class="muted">근거 사례 원문과 인천유나이티드 2026 활동을 분석해 전략·매출 연결 구조·실행 방안·예산·KPI를 채웁니다. ${RELAY !== null ? '보통 3~6분(PC가 꺼져 있으면 최대 30분)' : '보통 2~5분'}, 완료되면 이 초안이 AI 기획안으로 자동 교체됩니다.</span></div></div>`;
     if (p.aiState === 'failed') return `
       <div class="ai-state fail"><div class="grow"><b>AI 작성에 실패했습니다</b><span class="muted">${esc(p.aiError || '')}</span></div>
         <button class="btn btn-sm" data-act="aiWrite" data-id="${p.id}">${icon('spark', 'icon-sm')} 다시 시도</button></div>`;
