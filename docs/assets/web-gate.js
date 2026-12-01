@@ -1,8 +1,9 @@
 /* SPYDER AI Workspace 웹 버전 — 비밀번호로 data.enc.json 을 복호화한 뒤 기존 화면 스크립트를 실행
    (tools/cloud-common.js 의 buildWeb 이 docs/assets/web-gate.js 로 복사) */
 (() => {
-  const KEY = 'spyder.web.pw';
   const base = document.currentScript.src.replace(/assets\/web-gate\.js.*$/, '');
+  const share = (/\/([\w-]+-share)\/$/.exec(base) || [])[1];          // 외부 공유 사이트(csr-share 등)는 비밀번호를 따로 기억
+  const KEY = share ? `spyder.web.pw.${share}` : 'spyder.web.pw';
   const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const store = {
     get() { try { return localStorage.getItem(KEY); } catch { return null; } },

@@ -21,6 +21,14 @@ const CODE_FILES = ['tools/claude-runner.js', 'tools/research-agent.js', 'tools/
 /* [원본 경로(tools/cloud/...), 저장소 경로] */
 const MAPPED_FILES = [['tools/cloud/hourly.yml', '.github/workflows/hourly.yml'], ['tools/cloud/gitignore.txt', '.gitignore'], ['tools/cloud/README.md', 'README.md']];
 
+/* 외부 공유용 부분 사이트 (docs/<id>/) — 해당 데이터만 별도 비밀번호로 암호화.
+   비밀번호: PC 는 tools/state/<id>-password.txt, 클라우드는 메인 암호화 묶음의 sharePw 로 전달 (별도 Secret 불필요) */
+const SHARES = [
+  { id: 'csr-share', home: 'csr/index.html',
+    data: ['csr/activities.js', 'csr/research.js', 'csr/proposals.js'],
+    site: ['combine/app.css', 'csr/index.html', 'csr/app.js', 'csr/app.css'] },
+];
+
 const PC_MARK = 'state/pc-last-run.json';
 const CLOUD_MARK = 'state/cloud-last-run.json';
 const ENC_FILE = 'docs/data.enc.json';
@@ -144,26 +152,58 @@ function gateHtml(html, rel) {
   });
 }
 
-function buildWeb(srcRoot, outDir, enc) {
-  fs.rmSync(outDir, { recursive: true, force: true });
+function writeSite(srcRoot, outDir, files, enc, htmlFix = h => h) {
   for (const d of SITE_DIRS) copyDir(path.join(srcRoot, d), path.join(outDir, d));
-  for (const rel of SITE_FILES) {
+  for (const rel of files) {
     const src = path.join(srcRoot, rel);
     if (!fs.existsSync(src)) continue;
     if (rel.endsWith('.html')) {
       fs.mkdirSync(path.dirname(path.join(outDir, rel)), { recursive: true });
-      fs.writeFileSync(path.join(outDir, rel), gateHtml(fs.readFileSync(src, 'utf8'), rel), 'utf8');
+      fs.writeFileSync(path.join(outDir, rel), htmlFix(gateHtml(fs.readFileSync(src, 'utf8'), rel)), 'utf8');
     } else copyFile(src, path.join(outDir, rel));
   }
   copyFile(path.join(srcRoot, 'tools', 'web-gate.js'), path.join(outDir, 'assets', 'web-gate.js'));
   fs.writeFileSync(path.join(outDir, 'data.enc.json'), JSON.stringify(enc), 'utf8');
+}
+
+/* bundle: 암호화 전 묶음 { files, sharePw: { <id>: 비밀번호 } } — 공유 사이트 빌드용 */
+function buildWeb(srcRoot, outDir, enc, bundle) {
+  // 공유 사이트의 이전 암호화 파일 (내용이 같으면 재사용, 비밀번호를 모르면 이전 데이터로 유지)
+  const prevShare = Object.fromEntries(SHARES.map(s => [s.id, readJson(path.join(outDir, s.id, 'data.enc.json'), null)]));
+  fs.rmSync(outDir, { recursive: true, force: true });
+  writeSite(srcRoot, outDir, SITE_FILES, enc);
   fs.writeFileSync(path.join(outDir, '.nojekyll'), '');
+
+  for (const s of SHARES) {
+    const pw = bundle && bundle.sharePw && bundle.sharePw[s.id];
+    let senc = prevShare[s.id];
+    if (pw && bundle.files) {
+      const files = Object.fromEntries(s.data.filter(r => bundle.files[r]).map(r => [r, bundle.files[r]]));
+      senc = encryptBundle({ files }, pw, senc);
+    }
+    if (!senc) continue;
+    const dir = path.join(outDir, s.id);
+    // 업무 선택(허브)으로 가는 링크는 숨기고, 로고는 공유 첫 화면으로
+    writeSite(srcRoot, dir, s.site, senc, h => h.replace('</head>', '<style>#back-hub{display:none}</style>\n</head>'));
+    fs.writeFileSync(path.join(dir, 'index.html'),
+      `<!doctype html><meta charset="utf-8"><title>SPYDER</title><meta http-equiv="refresh" content="0; url=${s.home}"><script>location.replace('${s.home}' + location.hash)</script>`, 'utf8');
+  }
+}
+
+/* PC: tools/state/<id>-password.txt 에서 공유 비밀번호 읽기 */
+function sharePasswords(toolsDir) {
+  const out = {};
+  for (const s of SHARES) {
+    const f = path.join(toolsDir, 'state', `${s.id}-password.txt`);
+    if (fs.existsSync(f)) { const v = fs.readFileSync(f, 'utf8').trim(); if (v) out[s.id] = v; }
+  }
+  return out;
 }
 
 const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 
 module.exports = {
-  CONFIG, DATA_FILES, SITE_FILES, SITE_DIRS, CODE_FILES, MAPPED_FILES, PC_MARK, CLOUD_MARK, ENC_FILE,
+  CONFIG, DATA_FILES, SITE_FILES, SITE_DIRS, CODE_FILES, MAPPED_FILES, PC_MARK, CLOUD_MARK, ENC_FILE, SHARES,
   readJsFile, writeJsFile, mergeData, maskRecords, encryptBundle, decryptBundle, readEnc, collect,
-  copyFile, copyDir, buildWeb, readJson,
+  copyFile, copyDir, buildWeb, readJson, sharePasswords,
 };

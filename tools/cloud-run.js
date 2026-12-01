@@ -55,9 +55,10 @@ for (let i = 1; i <= 4; i++) {
     files[rel] = rel === 'combine/records.js' || rel === 'csr/activities.js' ? (r || m) : C.mergeData(rel, r, m);   // 같은 항목은 PC(원격) 우선
     if (!files[rel]) delete files[rel];
   }
-  const enc = C.encryptBundle({ files }, pw, prev);
+  const out = remote && remote.sharePw ? { files, sharePw: remote.sharePw } : { files };   // 공유 사이트 비밀번호 유지
+  const enc = C.encryptBundle(out, pw, prev);
   if (prev && enc === prev) { log('변경 없음'); break; }
-  C.buildWeb(ROOT, path.join(ROOT, 'docs'), enc);
+  C.buildWeb(ROOT, path.join(ROOT, 'docs'), enc, out);
   fs.mkdirSync(path.join(ROOT, 'state'), { recursive: true });
   fs.writeFileSync(path.join(ROOT, C.CLOUD_MARK), JSON.stringify({ at: new Date().toISOString(), results }, null, 1));
   git('add', '-A');
