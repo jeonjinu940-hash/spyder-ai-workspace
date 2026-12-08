@@ -69,7 +69,11 @@ const apply = (p, r) => {
   // BASEBALL COMBINE
   const CF = path.join(ROOT, 'combine', 'proposals.js');
   const cRes = readDataFile(path.join(ROOT, 'combine', 'research.js'), { items: [] }).items;
-  const cTodo = readDataFile(CF, { marketing: [] }).marketing.filter(needs).slice(0, BATCH);
+  const cData = readDataFile(CF, { marketing: [] });
+  const fbItems = require('./feedback').read().items;
+  // 초기화(resetAt) 이전 제안·제거한 제안은 건너뜀 (★ 표시한 이전 제안은 포함)
+  const live = p => (fbItems[p.id] || {}).state !== 'remove' && (!cData.resetAt || (p.created || '') >= cData.resetAt || (fbItems[p.id] || {}).state === 'like');
+  const cTodo = cData.marketing.filter(p => needs(p) && live(p)).slice(0, BATCH);
   await fill('SPYDER 베이스볼 컴바인 마케팅', recordsSummary(), cTodo, cRes, res => {
     const data = readDataFile(CF, null);
     if (!data) return 0;

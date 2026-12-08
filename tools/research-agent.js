@@ -6,6 +6,7 @@
 */
 const path = require('path');
 const { ROOT, logger, runClaude, readDataFile, writeDataFile, extractJson, today } = require('./claude-runner');
+const feedback = require('./feedback');
 
 const OUT = path.join(ROOT, 'combine', 'research.js');
 const log = logger('research');
@@ -13,6 +14,9 @@ const CATS = ['스포츠 브랜드 마케팅', '야구 시장 동향', '프로�
 
 function buildPrompt(existing) {
   const known = existing.items.slice(0, 150).map(i => `- ${i.url}`).join('\n');
+  const fb = feedback.collect();
+  const t = (arr, n) => arr.slice(0, n).map(x => `- ${x.title}`).join('\n');
+  const liked = [...fb.research.liked, ...fb.marketing.liked, ...fb.sns.liked], removed = [...fb.research.removed, ...fb.marketing.removed, ...fb.sns.removed];
   return `당신은 SPYDER Korea 스포츠마케팅팀의 리서치 담당입니다. 오늘은 ${today()}입니다.
 
 [목표]
@@ -22,6 +26,10 @@ SPYDER가 운영하는 '베이스볼 컴바인'(고교 야구부를 방문해 5m
 [조사 범위 예시] 국내외 스포츠 브랜드의 야구 마케팅, 아마추어·고교 야구 쇼케이스/컴바인 운영, 선수 데이터 기반 마케팅,
 야구 용품·의류 시장 동향, 경쟁 브랜드(프로스펙스, 아디다스, 언더아머, 나이키, 미즈노, 데상트, 뉴발란스 등) 야구 전략,
 야구 관련 SNS·숏폼 성공 사례, 팀 오더·단체 구매·쿠폰 프로모션, SPYDER 자사 야구 관련 보도.
+특히 우선: 해외·국내 컴바인/쇼케이스(MLB Draft Combine, Perfect Game, Prep Baseball Report 등)의 기록 공개·랭킹·선수 카드 콘텐츠 운영,
+해설가·스카우트·야구 크리에이터와 브랜드의 콜라보, 측정 기록(60야드 대시·스프린트 속도) 기반 숏폼, 참여형 이벤트(투표·학교 신청)를 매출로 연결한 사례.
+(지금까지 수집한 일반적인 브랜드 마케팅 기사는 사용자가 '적용하고 싶은 게 없다'고 평가 — 실무에 바로 옮길 수 있는 구체적 운영 사례 위주)
+${liked.length ? `\n[사용자가 ★ 중요 표시한 자료·제안 — 이와 비슷한 방향의 사례를 더]\n${t(liked, 15)}\n` : ''}${removed.length ? `\n[사용자가 제거한 자료·제안 — 이런 방향은 제외]\n${t(removed, 25)}\n` : ''}
 
 [규칙]
 1. 반드시 WebSearch(필요하면 WebFetch)로 확인한 실제 기사·보도자료·SNS 게시물만 사용하세요. URL을 추측하거나 만들지 마세요.

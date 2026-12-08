@@ -4,10 +4,12 @@
     MARKETING 제안 3건 이상, SNS 콘텐츠 제안 3건 이상을 생성해 combine/proposals.js 에 추가
   수동 실행: node tools/proposal-agent.js
 */
+const fs = require('fs');
 const path = require('path');
 const { ROOT, logger, runClaude, readDataFile, writeDataFile, extractJson, today } = require('./claude-runner');
 const { DECK_SCHEMA, DECK_RULES, cleanDeck, cleanKpis } = require('./deck-spec');
 const { recordsSummary } = require('./combine-data');
+const feedback = require('./feedback');
 
 const OUT = path.join(ROOT, 'combine', 'proposals.js');
 const log = logger('proposal');
@@ -24,7 +26,7 @@ function feedbackBlock(fb) {
   if (fb.sns.liked.length) parts.push(`[★ 사용자가 '중요' 표시한 SNS 제안 — 포맷·주제·문구 스타일을 이어받기]\n${L(fb.sns.liked, sn, 8)}`);
   if (fb.research.liked.length) parts.push(`[★ 사용자가 '중요' 표시한 리서치 사례 — 이 사례들을 우선 근거로]\n${L(fb.research.liked, t, 10)}`);
   const removed = [...fb.marketing.removed, ...fb.sns.removed];
-  if (removed.length) parts.push(`[✕ 사용자가 '제거'한 제안 — 이런 주제·방식은 다시 제안하지 말 것 (공통점을 피하기)]\n${L(removed, t, 30)}`);
+  if (removed.length) parts.push(`[✕ 사용자가 '제거'한 제안 — 왜 마음에 들지 않았는지 공통점(주제·실행 방식·규모·현실성·톤)을 분석해, 그 요소를 가진 제안은 다시 내지 말 것]\n${L(removed, p => (p.format ? sn(p) : mk(p)), 12)}${removed.length > 12 ? '\n' + L(removed.slice(12), t, 30) : ''}`);
   if (fb.research.removed.length) parts.push(`[✕ 사용자가 제거한 리서치 — 근거로 쓰지 말 것]\n${L(fb.research.removed, t, 15)}`);
   return parts.join('\n\n');
 }
@@ -65,14 +67,14 @@ ${recentTitles || '- 없음'}
    일반론(브랜드 인지도 제고, 인플루언서 협업 등 막연한 표현) 금지. 누가·언제·어떤 형식으로·무엇을 하는지, 실제 문구 예시까지 구체적으로.
    벤치마크의 실제 운영(학교 회차 릴스+캐러셀, 5개교마다 중간 집계, 댓글 이벤트, 60야드·MLB 기준 비교, 위원 콜라보)을 SPYDER 매출·브랜드로 연결하는 제안을 우선.
 4) KPI 는 아래 KPI 산출 규칙대로 데이터 기반 예상 수치로 쓰세요("설정 필요" 금지). 근거 없는 금액·날짜는 만들지 말고, 사실이 아닌 내용을 사실처럼 쓰지 마세요.
-5) 리서치 id(r-...)는 "research" 배열에만 넣고, 본문 텍스트에는 쓰지 마세요. 근거를 언급할 때는 매체명·사례명으로 쓰세요.
+5) 리서치 id(r-...)는 "research" 배열에만 넣고, 본문 텍스트에는 쓰지 마세요. 내부 파일명(records.js 등)·시스템 용어도 본문에 쓰지 말고 "컴바인 측정 기록"처럼 쓰세요. 근거를 언급할 때는 매체명·사례명으로 쓰세요.
 6) MARKETING 제안마다 PPT 원고 "deck" 을 함께 작성하세요. (cover.title 은 기획안 제목을 22자 이내로 압축, SNS 제안에는 deck 없음)
 
 ${DECK_RULES}
 
 [출력 형식] 설명 없이 JSON 객체 하나만 출력:
 {
- "preference": "사용자 평가(★ 중요·제거)와 벤치마크에서 파악한 선호 방향을 2~3문장으로 (이번 제안을 어떤 방향으로 바꿨는지 포함)",
+ "preference": "사용자 평가에서 파악한 선호(★ 공통점)와 기피(제거 공통점), 벤치마크를 바탕으로 이번 제안을 어떻게 바꿨는지 2~4문장",
  "marketing": [{
    "title": "기획안 제목", "priority": "높음|중간|낮음",
    "background": "배경 및 목적", "goal": "마케팅 목표", "target": "타깃",
@@ -103,9 +105,13 @@ const prio = v => (['높음', '중간', '낮음'].includes(v) ? v : '중간');
 
 (async () => {
   const data = readDataFile(OUT, { updatedAt: '', marketing: [], sns: [] });
-  log(`제안 생성 시작 (MARKETING ${data.marketing.length} / SNS ${data.sns.length})`);
+  const fb = feedback.collect();
+  const nLiked = fb.likedIds.size, nRemoved = fb.removedIds.size;
+  // --reset: 지금까지의 AI 제안을 '이전 제안'으로 돌리고 새로 시작 (★ 표시한 제안은 유지)
+  const reset = process.argv.includes('--reset') ? new Date().toISOString() : '';
+  log(`제안 생성 시작 (MARKETING ${data.marketing.length} / SNS ${data.sns.length}, 중요 ${nLiked} · 제거 ${nRemoved}${reset ? ', 초기화' : ''})`);
   let text;
-  try { text = await runClaude(buildPrompt(data), [], 20); }
+  try { text = await runClaude(buildPrompt(reset ? { ...data, resetAt: reset } : data, fb), [], 20); }
   catch (e) { log('실패: ' + e.message); process.exit(1); }
   const out = extractJson(text);
   if (!out) { log('실패: JSON 파싱 불가'); process.exit(1); }
@@ -135,6 +141,8 @@ const prio = v => (['높음', '중간', '낮음'].includes(v) ? v : '중간');
   fresh.marketing = [...mk, ...(fresh.marketing || [])].slice(0, MAX_PER_TYPE);
   fresh.sns = [...sn, ...(fresh.sns || [])].slice(0, MAX_PER_TYPE);
   fresh.updatedAt = now;
+  if (reset) fresh.resetAt = reset;
+  if (out.preference) fresh.preference = { text: s(out.preference, 600), at: now, liked: nLiked, removed: nRemoved };
   writeDataFile(OUT, 'COMBINE_PROPOSALS', fresh,'AI 제안 — tools/proposal-agent.js 가 매시간 MARKETING·SNS 제안을 추가합니다.');
   log(`완료: MARKETING ${mk.length}건, SNS ${sn.length}건 추가`);
 })();
