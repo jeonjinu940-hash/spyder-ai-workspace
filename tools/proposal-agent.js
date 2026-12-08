@@ -13,9 +13,30 @@ const OUT = path.join(ROOT, 'combine', 'proposals.js');
 const log = logger('proposal');
 const MAX_PER_TYPE = 1000;
 
-function buildPrompt(data) {
-  const research = readDataFile(path.join(ROOT, 'combine', 'research.js'), { items: [] }).items.slice(0, 20);
-  const recentTitles = [...data.marketing.slice(0, 40), ...data.sns.slice(0, 40)].map(p => `- [${p.type}] ${p.title}`).join('\n');
+/* 사용자 평가(★ 중요·제거) → 프롬프트 */
+function feedbackBlock(fb) {
+  const mk = p => `- ${p.title}${p.strategy ? ` — 전략: ${String(p.strategy).slice(0, 220)}` : ''}${p.actions && p.actions.length ? ` / 실행: ${p.actions.slice(0, 3).join('; ').slice(0, 260)}` : ''}`;
+  const sn = p => `- ${p.title}${p.format ? ` (${p.channel || ''} ${p.format})` : ''}${p.topic ? ` — ${String(p.topic).slice(0, 220)}` : ''}`;
+  const t = p => `- ${p.title}`;
+  const L = (arr, f, n) => arr.slice(0, n).map(f).join('\n');
+  const parts = [];
+  if (fb.marketing.liked.length) parts.push(`[★ 사용자가 '중요' 표시한 MARKETING 제안 — 공통점(주제·실행 방식·규모·톤)을 분석해 이 방향으로 더 깊고 다양하게]\n${L(fb.marketing.liked, mk, 8)}`);
+  if (fb.sns.liked.length) parts.push(`[★ 사용자가 '중요' 표시한 SNS 제안 — 포맷·주제·문구 스타일을 이어받기]\n${L(fb.sns.liked, sn, 8)}`);
+  if (fb.research.liked.length) parts.push(`[★ 사용자가 '중요' 표시한 리서치 사례 — 이 사례들을 우선 근거로]\n${L(fb.research.liked, t, 10)}`);
+  const removed = [...fb.marketing.removed, ...fb.sns.removed];
+  if (removed.length) parts.push(`[✕ 사용자가 '제거'한 제안 — 이런 주제·방식은 다시 제안하지 말 것 (공통점을 피하기)]\n${L(removed, t, 30)}`);
+  if (fb.research.removed.length) parts.push(`[✕ 사용자가 제거한 리서치 — 근거로 쓰지 말 것]\n${L(fb.research.removed, t, 15)}`);
+  return parts.join('\n\n');
+}
+
+function buildPrompt(data, fb) {
+  const all = readDataFile(path.join(ROOT, 'combine', 'research.js'), { items: [] }).items.filter(r => !fb.removedIds.has(r.id));
+  const research = [...all.filter(r => fb.likedIds.has(r.id)), ...all.filter(r => !fb.likedIds.has(r.id))].slice(0, 24);
+  const cur = p => !data.resetAt || (p.created || '') >= data.resetAt || fb.likedIds.has(p.id);
+  const recentTitles = [...data.marketing.filter(cur).slice(0, 40), ...data.sns.filter(cur).slice(0, 40)].map(p => `- [${p.type}] ${p.title}`).join('\n');
+  let bench = '';
+  try { bench = fs.readFileSync(path.join(__dirname, 'combine-benchmark.md'), 'utf8'); } catch {}
+  const fbText = feedbackBlock(fb);
   return `당신은 SPYDER Korea 스포츠마케팅팀의 마케팅·SNS 기획 담당입니다. 오늘은 ${today()}입니다.
 
 [프로젝트] SPYDER 베이스볼 컴바인 — SPYDER가 고교 야구부를 직접 방문해 5m·27m·55m 직선주루, 홈→1루·2루 주루, 악력을 측정하고
@@ -25,6 +46,10 @@ SPYDER는 한화 이글스 유니폼 파트너이며 류현진 200승 기념 컬
 [현재 컴바인 데이터]
 ${recordsSummary()}
 
+[현장 벤치마크 — 컴바인을 함께 측정하는 위원의 인스타그램 운영 분석. 제안의 출발점으로 삼을 것]
+${bench || '- 없음'}
+
+${fbText ? `[사용자 평가 — 가장 중요한 기준. 지금까지의 제안은 "적용하고 싶은 게 없다"는 평가를 받았으므로, 아래 평가와 벤치마크를 우선한다]\n${fbText}\n` : `[사용자 평가] 아직 표시 없음. 지금까지의 일반론적 제안은 "적용하고 싶은 게 없다"는 평가를 받았다 — 위 벤치마크처럼 현장에서 바로 실행 가능한 구체적 제안으로 바꿀 것.\n`}
 [최신 리서치 자료 (id · 제목 · 적용 방안)]
 ${research.map(r => `- ${r.id} · ${r.title} · ${r.apply}`).join('\n')}
 
@@ -37,6 +62,8 @@ ${recentTitles || '- 없음'}
    주제, 실제 게시물에 들어갈 텍스트(장별/씬별 문구, 캡션, 해시태그), 디자인 방향성을 구체적으로.
    측정 데이터(실명 기록)를 활용할 수 있으며, 선수는 고교생이므로 학교·학생 동의를 전제로 하고 비하·비교 표현은 피하세요.
 3) 모든 문구는 한국어, SPYDER 톤(프리미엄·스포티·절제된 모노크롬 감성).
+   일반론(브랜드 인지도 제고, 인플루언서 협업 등 막연한 표현) 금지. 누가·언제·어떤 형식으로·무엇을 하는지, 실제 문구 예시까지 구체적으로.
+   벤치마크의 실제 운영(학교 회차 릴스+캐러셀, 5개교마다 중간 집계, 댓글 이벤트, 60야드·MLB 기준 비교, 위원 콜라보)을 SPYDER 매출·브랜드로 연결하는 제안을 우선.
 4) KPI 는 아래 KPI 산출 규칙대로 데이터 기반 예상 수치로 쓰세요("설정 필요" 금지). 근거 없는 금액·날짜는 만들지 말고, 사실이 아닌 내용을 사실처럼 쓰지 마세요.
 5) 리서치 id(r-...)는 "research" 배열에만 넣고, 본문 텍스트에는 쓰지 마세요. 근거를 언급할 때는 매체명·사례명으로 쓰세요.
 6) MARKETING 제안마다 PPT 원고 "deck" 을 함께 작성하세요. (cover.title 은 기획안 제목을 22자 이내로 압축, SNS 제안에는 deck 없음)
@@ -45,6 +72,7 @@ ${DECK_RULES}
 
 [출력 형식] 설명 없이 JSON 객체 하나만 출력:
 {
+ "preference": "사용자 평가(★ 중요·제거)와 벤치마크에서 파악한 선호 방향을 2~3문장으로 (이번 제안을 어떤 방향으로 바꿨는지 포함)",
  "marketing": [{
    "title": "기획안 제목", "priority": "높음|중간|낮음",
    "background": "배경 및 목적", "goal": "마케팅 목표", "target": "타깃",

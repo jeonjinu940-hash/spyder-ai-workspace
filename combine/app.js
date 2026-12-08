@@ -6,6 +6,8 @@
   const REC = () => window.COMBINE_RECORDS || { schedule: [], players: [], source: '', syncedAt: '' };
   const RES = () => window.COMBINE_RESEARCH || { items: [], updatedAt: '' };
   const PRO = () => window.COMBINE_PROPOSALS || { marketing: [], sns: [], updatedAt: '' };
+  /* 중요(★)·제거 표시 — 모든 기기 공통 파일(feedback.js, local-server 가 기록) + 이 브라우저의 최근 클릭 */
+  const FB = () => (window.COMBINE_FEEDBACK && window.COMBINE_FEEDBACK.items) || {};
 
   /* ───────── Utils ───────── */
   const $ = (s, el = document) => el.querySelector(s);
@@ -29,7 +31,9 @@
     research: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     proposal: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     operation: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
-    kakao: '<path d="M4 5h16v11H9l-5 4z"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
@@ -50,7 +54,7 @@
 
   /* ───────── Store (사용자 입력분만 localStorage에 저장) ───────── */
   const KEY = 'spyder.combine.v2';
-  const DEFAULT = { research: [], proposals: {}, newProposals: [], memos: {}, giftSent: {}, snsDone: {}, sent: {}, drafts: {}, history: [], settings: { manager: '담당자' } };
+  const DEFAULT = { research: [], proposals: {}, newProposals: [], fb: {}, memos: {}, giftSent: {}, snsDone: {}, sent: {}, drafts: {}, history: [], settings: { manager: '담당자' } };
   let store;
   try { store = Object.assign(structuredClone(DEFAULT), JSON.parse(localStorage.getItem(KEY) || '{}')); }
   catch (e) { store = structuredClone(DEFAULT); }
@@ -125,7 +129,6 @@
     if ($('#modal-root').innerHTML) { openSchool(id); pendingRender = true; } else render();
     toast(done ? `${s.school} 증정 완료 · 후속 업무를 자동으로 정리했습니다.` : `${s.school} 증정 완료를 취소했습니다.`);
   }
-  const greetName = s => { const n = (s.contactName || '').replace(/님$/, '').trim(); return n ? `${n}님` : '감독님'; };
   const cleanItems = t => (t || '').replace(/\s*(발송|지급)\s*필요\s*/g, '').split(/\s*[\/,]\s*/).filter(Boolean);
 
   /* ───────── AI 업무 감지 엔진 ───────── */
@@ -151,34 +154,6 @@
     return out.sort((a, b) => a.prio - b.prio || b.school.date.localeCompare(a.school.date));
   }
 
-  function draft(type, s) {
-    const m = store.settings.manager || '담당자';
-    const head = `안녕하세요 ${greetName(s)},\nSPYDER 베이스볼 컴바인 담당 ${m}입니다.`;
-    const end = '\n\n감사합니다.\nSPYDER 드림';
-    if (type === 'confirm') {
-      return `${head}\n\n${fmt(s.date)} ${s.time} ${s.school} 컴바인 측정 일정 확인차 연락드립니다.\n\n· 일시: ${fmt(s.date)} ${s.time}\n· 측정 항목: 5m·27m·55m 직선주루, 1루·2루 주루, 악력\n\n선수들은 운동복과 스파이크를 준비해 주시면 됩니다.\n혹시 일정이나 참여 인원에 변동이 있으시면 편하게 말씀 부탁드립니다.${end}`;
-    }
-    if (type === 'thanks') {
-      const lines = ['m55', 'm5', 'b1', 'grip'].map(k => {
-        const top = ranking(k, s.players)[0];
-        return top ? `· ${M[k].name} 1위: ${top.name} (${fmtVal(M[k], top[k])}${M[k].unit})` : null;
-      }).filter(Boolean);
-      return `${head}\n\n${fmt(s.date)} ${s.school} 컴바인 측정에 협조해 주셔서 진심으로 감사드립니다.\n총 ${s.count}명의 선수가 참여해 주었고, 학교 내 주요 기록은 아래와 같습니다.\n\n${lines.join('\n')}\n\n전체 기록과 전국 순위는 SPYDER 베이스볼 컴바인 페이지에서 확인하실 수 있습니다.${end}`;
-    }
-    if (type === 'gift') {
-      return `${head}\n\n${s.school} 컴바인 측정 참여 기념 SPYDER 물품을 아래와 같이 준비하고 있습니다.\n\n${cleanItems(s.giftItems).map(i => `· ${i}`).join('\n')}\n\n받으실 주소와 수령인 정보를 회신해 주시면 빠르게 발송해 드리겠습니다.${end}`;
-    }
-    return '';
-  }
-
-  function markSent(task, text) {
-    const s = task.school, T = TASK[task.type];
-    store.sent[task.key] = { date: TODAY_ISO };
-    store.history.unshift({ date: TODAY_ISO, type: task.type, school: s.school, text });
-    delete store.drafts[task.key];
-    addMemo(s.school, `[카카오톡] ${T.label} 메시지 발송`);
-  }
-
   /* ───────── Research / Proposal ───────── */
   const CATS = ['스포츠 브랜드 마케팅', '야구 시장 동향', '프로모션 전략', 'SNS 마케팅', '경쟁사 분석', '상품 분석'];
   const research = () => [...store.research, ...RES().items].sort((a, b) => b.date.localeCompare(a.date));
@@ -188,6 +163,29 @@
     .sort((a, b) => (b.created || b.updated).localeCompare(a.created || a.updated));
   const allProposals = () => [...proposals('marketing'), ...proposals('sns')];
   const patchProposal = (id, obj) => { store.proposals[id] = { ...(store.proposals[id] || {}), ...obj, updated: TODAY_ISO }; save(); };
+
+  /* ───────── 중요(★) · 제거 — AI 가 다음 리서치·제안의 방향을 정하는 근거 (tools/feedback.js 참고) ───────── */
+  const fbOf = id => { const a = store.fb[id], b = FB()[id]; const x = !a ? b : !b ? a : (a.at >= b.at ? a : b); return (x && x.state) || ''; };
+  const isLiked = x => fbOf(x.id) === 'like';
+  const isRemoved = x => fbOf(x.id) === 'remove';
+  /* 제안 초기화(resetAt) 이전 제안은 '이전 제안'으로 — ★ 표시한 것과 직접 작성한 것은 계속 표시 */
+  const isOld = x => !!PRO().resetAt && !!x.ai && (x.created || '') < PRO().resetAt && !isLiked(x);
+  let fbWarned = false;
+  async function setFb(x, kind, state) {
+    const at = new Date().toISOString();
+    store.fb[x.id] = { state, at }; save(); render();
+    toast(state === 'like' ? '중요 표시했습니다. 다음 AI 제안부터 이 방향을 반영합니다.' : state === 'remove' ? '제거했습니다. 비슷한 방향은 앞으로 제안하지 않습니다. (제거됨 목록에서 되돌리기 가능)' : '표시를 해제했습니다.');
+    try {
+      const r = await fetch(`${AI_API}/combine/feedback`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: x.id, kind, state, at, title: x.title }) });
+      if (!(await r.json()).ok) throw new Error();
+    } catch {
+      if (!fbWarned) { fbWarned = true; setTimeout(() => toast('이 기기 자동화 프로그램에 연결되지 않아 표시가 이 브라우저에만 저장됐습니다. AI 반영은 PC에서 표시해 주세요.'), 2600); }
+    }
+  }
+  const fbButtons = (x, kind) => isRemoved(x)
+    ? `<button class="btn btn-ghost btn-sm" data-act="fb" data-kind="${kind}" data-id="${esc(x.id)}" data-v="none">${icon('undo', 'icon-sm')} 되돌리기</button>`
+    : `<button class="btn btn-ghost btn-sm fb-star ${isLiked(x) ? 'on' : ''}" title="${isLiked(x) ? '중요 표시 해제' : '중요 — AI 가 이 방향으로 더 제안'}" data-act="fb" data-kind="${kind}" data-id="${esc(x.id)}" data-v="${isLiked(x) ? 'none' : 'like'}">${icon('star', 'icon-sm')}${isLiked(x) ? ' 중요' : ''}</button>
+       <button class="btn btn-ghost btn-sm fb-del" title="제거 — AI 가 이런 방향은 제외" data-act="fb" data-kind="${kind}" data-id="${esc(x.id)}" data-v="remove">${icon('trash', 'icon-sm')}</button>`;
 
   /* ───────── AI 기획안 작성 요청 (tools/local-server.js → 담당 기기의 combine-develop-agent.js) ───────── */
   const AI_API = 'http://127.0.0.1:47821';
@@ -274,7 +272,7 @@
   };
 
   /* ───────── UI state ───────── */
-  const ui = { rankK: 'm55', rCat: '전체', rQuery: '', pTab: 'marketing', pSel: null, pFilter: '전체', pLimit: 50, oFilter: '전체', sFilter: '업로드 전', kSel: null };
+  const ui = { rankK: 'm55', rCat: '전체', rView: '전체', rQuery: '', pTab: 'marketing', pSel: null, pFilter: '전체', pLimit: 50, oFilter: '전체', sFilter: '업로드 전' };
   const prioBadge = p => `<span class="badge ${p === '높음' ? 'b-dark' : p === '중간' ? '' : 'b-line'}">우선순위 ${esc(p)}</span>`;
   const statusTone = { '예정': 'b-dark', '측정완료': 'b-ok', '확인 필요': 'b-warn' };
   const pStatusTone = { '신규 제안': 'b-dark', '검토': 'b-warn', '채택': 'b-ok', '보류': 'b-line' };
@@ -299,7 +297,7 @@
     }).filter(x => x.v != null).sort((a, b) => (m.asc ? a.v - b.v : b.v - a.v));
     const vmin = Math.min(...avg.map(a => a.v)), vmax = Math.max(...avg.map(a => a.v));
     const barW = v => (vmax === vmin ? 100 : m.asc ? 40 + 60 * (vmax - v) / (vmax - vmin) : 40 + 60 * (v - vmin) / (vmax - vmin));
-    const rs = research().slice(0, 4), ps = allProposals().filter(p => p.status !== '보류').sort((a, b) => (b.created || b.updated).localeCompare(a.created || a.updated)).slice(0, 5);
+    const rs = research().filter(r => !isRemoved(r)).slice(0, 4), ps = allProposals().filter(p => p.status !== '보류' && !isRemoved(p) && !isOld(p)).sort((a, b) => (b.created || b.updated).localeCompare(a.created || a.updated)).slice(0, 5);
 
     return `
       <div class="hero-g glass">
@@ -308,7 +306,7 @@
           <h2>${done.length}개교 · ${P.length}명 측정 완료${next ? `, 다음 일정은 ${esc(next.school)} ${fmt(next.date)} (${dday(next.date)})` : ''}</h2>
           <p class="muted">AI 추천 업무 ${tasks.length}건 · ${sourceLine()}</p>
         </div>
-        <a class="btn" href="#/kakao">${icon('kakao', 'icon-sm')} 메시지 제안 확인</a>
+        <a class="btn" href="#/proposal">${icon('proposal', 'icon-sm')} 오늘의 제안 보기</a>
       </div>
 
       <div class="grid g4">
@@ -320,13 +318,13 @@
 
       <div class="grid g21">
         <div class="panel">
-          <div class="panel-h"><h3>${icon('spark', 'icon-sm')} AI 추천 업무</h3><a class="link-more" href="#/kakao">전체 보기 →</a></div>
+          <div class="panel-h"><h3>${icon('spark', 'icon-sm')} AI 추천 업무</h3><a class="link-more" href="#/operation?tab=schedule">일정 관리 →</a></div>
           <div class="rows">
             ${tasks.length ? tasks.slice(0, 6).map(t => `
               <div class="row">
                 <span class="badge ${TASK[t.type].tone}">${TASK[t.type].label}</span>
-                <div class="grow"><div class="t">${esc(t.school.school)} · ${esc(greetName(t.school))}</div><div class="d">${esc(t.reason)}</div></div>
-                <button class="btn btn-ghost btn-sm" data-act="goTask" data-key="${esc(t.key)}">메시지 작성</button>
+                <div class="grow"><div class="t">${esc(t.school.school)}</div><div class="d">${esc(t.reason)}</div></div>
+                <button class="btn btn-ghost btn-sm" data-act="school" data-id="${esc(t.school.id)}">학교 보기</button>
               </div>`).join('') : '<div class="empty">지금 처리할 추천 업무가 없습니다.</div>'}
           </div>
         </div>
@@ -387,9 +385,11 @@
   }
 
   function vResearch() {
-    const all = research();
+    const every = research();
+    const all = every.filter(r => !isRemoved(r));
+    const V = { '전체': r => !isRemoved(r), '★ 중요': isLiked, '제거됨': isRemoved };
     const q = ui.rQuery.trim().toLowerCase();
-    const list = all.filter(r => (ui.rCat === '전체' || r.category === ui.rCat) &&
+    const list = every.filter(V[ui.rView] || V['전체']).filter(r => (ui.rCat === '전체' || r.category === ui.rCat) &&
       (!q || [r.title, r.summary, r.insight, r.apply, r.source].join(' ').toLowerCase().includes(q)));
     return `
       <div class="hero-g glass">
@@ -410,6 +410,7 @@
 
       <div class="toolbar">
         <div class="search">${icon('research', 'icon-sm')}<input id="rq" placeholder="제목·인사이트·적용 방안 검색" value="${esc(ui.rQuery)}"></div>
+        ${Object.keys(V).map(v => `<button class="chip ${ui.rView === v ? 'on' : ''}" data-act="rView" data-v="${v}">${v} ${every.filter(V[v]).length}</button>`).join('')}
         <span class="sp"></span>
         <span class="muted" style="font-size:13px">${list.length}건 표시</span>
       </div>
@@ -419,8 +420,8 @@
       </div>`;
   }
   const rCard = r => `
-    <article class="rcard">
-      <div class="meta"><span class="badge">${esc(r.category)}</span>${prioBadge(r.priority)}<span style="margin-left:auto">수집 ${fmtFull(r.date)}${r.published ? ` · 발행 ${fmtFull(r.published)}` : ''}</span></div>
+    <article class="rcard ${isLiked(r) ? 'liked' : ''}">
+      <div class="meta"><span class="badge">${esc(r.category)}</span>${prioBadge(r.priority)}<span style="margin-left:auto">수집 ${fmtFull(r.date)}${r.published ? ` · 발행 ${fmtFull(r.published)}` : ''}</span><span class="fb-box">${fbButtons(r, 'research')}</span></div>
       <h4>${esc(r.title)}</h4>
       <p>${esc(r.summary)}</p>
       <div class="callout"><b>INSIGHT</b>${esc(r.insight)}</div>
@@ -434,27 +435,33 @@
   function vProposal() {
     const type = ui.pTab;
     const all = proposals(type);
+    const live = x => !isRemoved(x) && !isOld(x);
     const F = {
-      '전체': () => true,
-      '오늘 제안': x => (x.created || '').slice(0, 10) === TODAY_ISO || x.updated === TODAY_ISO && !x.created,
-      ...Object.fromEntries(P_STATUS.map(s => [s, x => x.status === s])),
+      '전체': live,
+      '★ 중요': x => isLiked(x) && !isRemoved(x),
+      '오늘 제안': x => live(x) && ((x.created || '').slice(0, 10) === TODAY_ISO || x.updated === TODAY_ISO && !x.created),
+      ...Object.fromEntries(P_STATUS.map(s => [s, x => live(x) && x.status === s])),
+      ...(PRO().resetAt ? { '이전 제안': x => isOld(x) && !isRemoved(x) } : {}),
+      '제거됨': isRemoved,
     };
     const list = all.filter(F[ui.pFilter] || F['전체']);
     if (!ui.pSel || !list.some(p => p.id === ui.pSel)) ui.pSel = list[0]?.id;
-    const p = all.find(x => x.id === ui.pSel);
+    const p = list.find(x => x.id === ui.pSel);
     const counts = t => proposals(t).filter(F['오늘 제안']).length;
+    const pref = PRO().preference;
     return `
       <div class="hero-g glass">
         <div>
           <div class="eyebrow">AI Proposal · 매시간 MARKETING 3건+ · SNS 3건+ 자동 제안</div>
           <h2>오늘 새 제안 ${counts('marketing') + counts('sns')}건</h2>
-          <p class="muted">최신 리서치 자료와 엑셀 측정 기록을 바탕으로 제안합니다. 마지막 생성 ${fmtTime(PRO().updatedAt)}</p>
+          <p class="muted">★ 중요 표시한 제안은 AI 가 공통점을 분석해 다음 제안 방향에 반영하고, 제거한 제안과 비슷한 방향은 제외합니다. 마지막 생성 ${fmtTime(PRO().updatedAt)}</p>
         </div>
         <div class="seg">
-          <button class="${type === 'marketing' ? 'on' : ''}" data-act="pTab" data-v="marketing">MARKETING <span>${proposals('marketing').length}</span></button>
-          <button class="${type === 'sns' ? 'on' : ''}" data-act="pTab" data-v="sns">SNS <span>${proposals('sns').length}</span></button>
+          <button class="${type === 'marketing' ? 'on' : ''}" data-act="pTab" data-v="marketing">MARKETING <span>${proposals('marketing').filter(live).length}</span></button>
+          <button class="${type === 'sns' ? 'on' : ''}" data-act="pTab" data-v="sns">SNS <span>${proposals('sns').filter(live).length}</span></button>
         </div>
       </div>
+      ${pref && pref.text ? `<div class="panel pref-box"><div class="eyebrow">AI 가 파악한 선호 방향 · ${fmtTime(pref.at)} 기준 (중요 ${pref.liked || 0} · 제거 ${pref.removed || 0})</div><p>${esc(pref.text)}</p></div>` : ''}
       <div class="toolbar">
         ${Object.keys(F).map(f => `<button class="chip ${ui.pFilter === f ? 'on' : ''}" data-act="pFilter" data-v="${f}">${f} ${all.filter(F[f]).length}</button>`).join('')}
         <span class="sp"></span>
@@ -465,7 +472,7 @@
           ${list.length ? list.slice(0, ui.pLimit).map(x => `
             <button class="p-item ${x.id === ui.pSel ? 'on' : ''}" data-act="pSel" data-id="${x.id}">
               <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="badge ${pStatusTone[x.status] || ''}">${esc(x.status)}</span>${prioBadge(x.priority)}${type === 'sns' && x.format ? `<span class="badge b-line">${esc(x.format)}</span>` : ''}</div>
-              <div class="t">${esc(x.title)}</div>
+              <div class="t">${isLiked(x) ? '<span class="star-mark">★</span> ' : ''}${esc(x.title)}</div>
               <div class="muted" style="font-size:12px">${originLabel(x)} · ${x.created ? fmtTime(x.created) : fmtFull(x.updated)}</div>
             </button>`).join('') + (list.length > ui.pLimit ? `<button class="btn btn-ghost" style="width:100%;margin-top:6px" data-act="pMore">더 보기 (${list.length - ui.pLimit}건)</button>` : '') : '<div class="empty">해당 조건의 제안이 없습니다.</div>'}
         </div>
@@ -487,6 +494,7 @@
           <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${statusSelect(p)}${prioBadge(p.priority)}<span class="badge">${esc(p.channel)}</span><span class="badge b-line">${esc(p.format)}</span></div>
             <div class="toolbar">
+              ${fbButtons(p, 'sns')}
               <button class="btn btn-ghost btn-sm" data-act="copyCaption" data-id="${p.id}">${icon('copy', 'icon-sm')} 캡션 복사</button>
               <button class="btn btn-sm" data-act="snsPreview" data-id="${p.id}">${icon('proposal', 'icon-sm')} 콘텐츠 시안 미리보기</button>
             </div>
@@ -522,7 +530,8 @@
           <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
             <div style="display:flex;gap:6px;align-items:center">${statusSelect(p)}${prioBadge(p.priority)}</div>
             <div class="toolbar">
-              ${canAI ? `<button class="btn btn-sm" data-act="aiWrite" data-id="${p.id}">${icon('spark', 'icon-sm')} AI로 작성</button>` : ''}
+              ${fbButtons(p, 'marketing')}
+              ${canAI ?`<button class="btn btn-sm" data-act="aiWrite" data-id="${p.id}">${icon('spark', 'icon-sm')} AI로 작성</button>` : ''}
               <button class="btn btn-ghost btn-sm" data-act="editProposal" data-id="${p.id}">${icon('edit', 'icon-sm')} 편집</button>
               <button class="btn btn-sm" data-act="ppt" data-id="${p.id}">${icon('proposal', 'icon-sm')} PPT 기획안 미리보기</button>
             </div>
@@ -684,74 +693,12 @@
       </div>`;
   }
 
-  function vKakao() {
-    const tasks = detectTasks();
-    if (!ui.kSel || !tasks.some(t => t.key === ui.kSel)) ui.kSel = tasks[0]?.key || null;
-    const t = tasks.find(x => x.key === ui.kSel);
-    const text = t ? (store.drafts[t.key] ?? draft(t.type, t.school)) : '';
-    return `
-      <div class="k-wrap">
-        <div>
-          <div class="panel-h" style="margin:0 2px 10px"><h3>${icon('spark', 'icon-sm')} AI가 감지한 커뮤니케이션 ${tasks.length}건</h3></div>
-          ${tasks.length ? tasks.map(x => `
-            <button class="k-item ${x.key === ui.kSel ? 'on' : ''}" data-act="kSel" data-key="${esc(x.key)}">
-              <span class="badge ${TASK[x.type].tone}">${TASK[x.type].label}</span>
-              <div class="t">${esc(x.school.school)} · ${esc(greetName(x.school))}</div>
-              <div class="d">${esc(x.reason)}</div>
-            </button>`).join('') : '<div class="panel empty">지금 발송이 필요한 메시지가 없습니다.</div>'}
-        </div>
-        ${t ? `
-        <div class="panel">
-          <div class="panel-h">
-            <div><div class="eyebrow">제안 사유</div><h3 style="margin-top:4px">${esc(t.reason)}</h3></div>
-            <span class="badge ${TASK[t.type].tone}">${TASK[t.type].label}</span>
-          </div>
-          <div class="kv" style="margin-bottom:16px">
-            <div><small>학교</small>${esc(t.school.school)}</div>
-            <div><small>일정</small>${fmt(t.school.date)} ${esc(t.school.time)}</div>
-            <div><small>연락처</small>${esc(t.school.contactName) || '-'} ${esc(t.school.contactPhone)}</div>
-          </div>
-          <div class="grid g2">
-            <div class="field"><label>메시지 초안 (수정 가능)</label>
-              <textarea class="input" id="kText" data-key="${esc(t.key)}" style="min-height:330px">${esc(text)}</textarea>
-            </div>
-            <div class="field"><label>카카오톡 미리보기</label>
-              <div class="phone">
-                <div class="phone-h"><div class="avatar">${esc((t.school.contactName || t.school.school).slice(0, 1))}</div><b>${esc(greetName(t.school))}</b></div>
-                <div class="bubble" id="kPreview">${esc(text)}</div>
-                <div class="bubble-time">발송 전 미리보기</div>
-              </div>
-            </div>
-          </div>
-          <div class="modal-f" style="justify-content:space-between;flex-wrap:wrap">
-            <button class="btn btn-ghost btn-sm" data-act="kReset" data-key="${esc(t.key)}">초안 다시 생성</button>
-            <div class="toolbar">
-              <button class="btn btn-ghost" data-act="kCopy">${icon('copy', 'icon-sm')} 복사</button>
-              <button class="btn" data-act="kSent" data-key="${esc(t.key)}">${icon('check', 'icon-sm')} 발송 완료 처리</button>
-            </div>
-          </div>
-          <p class="muted" style="font-size:12px;margin-top:10px">메시지를 복사해 카카오톡에서 직접 발송한 뒤 '발송 완료 처리'를 누르면 학교 진행 이력에 기록됩니다.</p>
-        </div>` : '<div class="panel empty">왼쪽에서 메시지를 선택하세요.</div>'}
-      </div>
-
-      <div class="panel">
-        <div class="panel-h"><h3>발송 이력</h3><span class="muted" style="font-size:12.5px">${store.history.length}건</span></div>
-        ${store.history.length ? `<div class="tbl-wrap"><table class="tbl" style="min-width:600px">
-          <thead><tr><th>발송일</th><th>학교</th><th>유형</th><th>내용</th></tr></thead>
-          <tbody>${store.history.slice(0, 30).map((h, i) => `<tr class="click" data-act="histView" data-i="${i}">
-            <td>${fmtFull(h.date)}</td><td>${esc(h.school)}</td><td><span class="badge">${TASK[h.type]?.label || esc(h.type)}</span></td>
-            <td class="muted" style="max-width:420px;overflow:hidden;text-overflow:ellipsis">${esc(h.text.split('\n').slice(3).join(' ').slice(0, 70))}…</td></tr>`).join('')}</tbody>
-        </table></div>` : '<div class="empty">아직 발송 완료 처리된 메시지가 없습니다.</div>'}
-      </div>`;
-  }
-
   /* ───────── Router ───────── */
   const ROUTES = {
     dashboard: { label: 'Dashboard', sub: 'BASEBALL COMBINE · 오늘의 현황', icon: 'home', view: vDashboard },
     research:  { idx: '01', label: 'Research', title: 'Research Dashboard', sub: '실제 사례 조사 및 축적 · 매시간 업데이트', icon: 'research', view: vResearch },
     proposal:  { idx: '02', label: 'Proposal', title: 'Proposal', sub: 'MARKETING · SNS 제안 · 매시간 자동 생성', icon: 'proposal', view: vProposal },
     operation: { idx: '03', label: 'Operation', title: 'Operation Manager', sub: '측정 일정 · SNS 업로드 일정 관리', icon: 'operation', view: vOperation },
-    kakao:     { idx: '04', label: 'KakaoTalk', title: 'KakaoTalk Assistant', sub: '상황별 메시지 초안 및 발송 관리', icon: 'kakao', view: vKakao },
   };
   const route = () => { const r = location.hash.replace(/^#\/?/, '').split('?')[0]; return ROUTES[r] ? r : 'dashboard'; };
 
@@ -759,12 +706,10 @@
     const doneAI = reconcileAI();
     if (doneAI.length) setTimeout(() => toast(`AI 기획안 작성 완료: ${doneAI[0]}${doneAI.length > 1 ? ` 외 ${doneAI.length - 1}건` : ''}`), 0);
     const r = route(), R = ROUTES[r];
-    const n = detectTasks().length;
     $('#nav').innerHTML = Object.entries(ROUTES).map(([k, v], i) => `
       ${i === 1 ? '<div class="nav-sec">MODULES</div>' : ''}
       <a class="nav-link ${k === r ? 'on' : ''}" href="#/${k}">
         ${v.idx ? `<span class="idx">${v.idx}</span>` : ''}${icon(v.icon)}${v.label}
-        ${k === 'kakao' && n ? `<span class="num">${n}</span>` : ''}
       </a>`).join('');
     $('#crumb').textContent = R.sub;
     $('#title').textContent = R.title || 'Dashboard';
@@ -782,6 +727,7 @@
       ['records.js', () => REC().version, '엑셀 기록이 업데이트되어 대시보드에 반영했습니다.'],
       ['research.js', () => RES().updatedAt, '새 리서치 자료가 추가되었습니다.'],
       ['proposals.js', () => PRO().updatedAt, '새 MARKETING · SNS 제안이 추가되었습니다.'],
+      ['feedback.js', () => window.COMBINE_FEEDBACK && window.COMBINE_FEEDBACK.updatedAt, ''],
       ['../assets/app-version.js', () => window.APP_VERSION, 'reload'],
     ];
     for (const [file, ver, msg] of files) {
@@ -792,7 +738,7 @@
         s.remove();
         if (ver() === before) return;
         if (msg === 'reload') { if (!busy()) location.reload(); else window.APP_VERSION = before; return; }   // 화면 코드 업데이트 → 자동 새로고침
-        if (busy()) pendingRender = true; else { render(); toast(msg); }
+        if (busy()) pendingRender = true; else { render(); if (msg) toast(msg); }
       };
       s.onerror = () => s.remove();
       document.head.appendChild(s);
@@ -979,10 +925,15 @@
     },
     reset: () => { if (confirm('메모, 발송 이력, 기획안 수정 등 이 브라우저에 저장된 입력 내용이 초기화됩니다. 계속할까요?')) { store = structuredClone(DEFAULT); save(); closeModal(); render(); toast('초기화되었습니다.'); } },
 
-    goTask: el => { ui.kSel = el.dataset.key; location.hash = '#/kakao'; },
     rankK: el => { ui.rankK = el.dataset.v; render(); },
 
     rCat: el => { ui.rCat = el.dataset.v; render(); },
+    rView: el => { ui.rView = el.dataset.v; render(); },
+    fb: el => {
+      const id = el.dataset.id, kind = el.dataset.kind;
+      const x = kind === 'research' ? research().find(r => r.id === id) : allProposals().find(p => p.id === id);
+      if (x) setFb(x, kind, el.dataset.v);
+    },
     addResearch: openResearchForm,
     saveResearch: () => {
       if (!val('r_title')) { toast('제목을 입력하세요.'); return; }
@@ -1032,25 +983,6 @@
     school: el => openSchool(el.dataset.id),
     addMemo: el => { const t = val('f_memo'); if (!t) return; addMemo(el.dataset.id, t); openSchool(el.dataset.id); toast('메모가 기록되었습니다.'); },
 
-    kSel: el => { ui.kSel = el.dataset.key; render(); },
-    kCopy: async () => {
-      const text = $('#kText').value;
-      try { await navigator.clipboard.writeText(text); }
-      catch (e) { $('#kText').select(); document.execCommand('copy'); }
-      toast('메시지가 복사되었습니다. 카카오톡에 붙여넣기 하세요.');
-    },
-    kReset: el => { delete store.drafts[el.dataset.key]; save(); render(); },
-    kSent: el => {
-      const t = detectTasks().find(x => x.key === el.dataset.key);
-      if (!t) return;
-      markSent(t, $('#kText').value);
-      ui.kSel = null; render(); toast(`${t.school.school} · ${TASK[t.type].label} 발송 완료로 기록했습니다.`);
-    },
-    histView: el => {
-      const h = store.history[+el.dataset.i];
-      modal(`${mHead(`${fmtFull(h.date)} · ${esc(TASK[h.type]?.label || '')}`, esc(h.school))}<div class="phone"><div class="bubble">${esc(h.text)}</div></div>
-        <div class="modal-f"><button class="btn" data-act="close">닫기</button></div>`);
-    },
   };
 
   document.addEventListener('click', e => {
@@ -1071,10 +1003,6 @@
       const pos = e.target.selectionStart;
       render();
       const inp = $('#rq'); inp.focus(); inp.setSelectionRange(pos, pos);
-    }
-    if (e.target.id === 'kText') {
-      store.drafts[e.target.dataset.key] = e.target.value; save();
-      $('#kPreview').textContent = e.target.value;
     }
   });
   document.addEventListener('focusout', () => { setTimeout(() => { if (pendingRender && !busy()) { pendingRender = false; render(); } }, 0); });

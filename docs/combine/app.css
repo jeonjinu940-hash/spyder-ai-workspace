@@ -275,3 +275,14 @@ textarea.input { height: auto; min-height: 84px; padding: 10px 12px; resize: ver
 .ai-state.fail { border-color: var(--danger); background: #fff; }
 .spin { width: 18px; height: 18px; flex: none; border: 2px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* 중요(★)·제거 표시 */
+.fb-box { display: inline-flex; gap: 4px; margin-left: 6px; }
+.fb-box .btn-sm, .toolbar .fb-star, .toolbar .fb-del { padding-left: 9px; padding-right: 9px; }
+.fb-star .icon { fill: none; }
+.fb-star.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.fb-star.on .icon { fill: currentColor; }
+.fb-del:hover { color: var(--danger); border-color: var(--danger); }
+.rcard.liked { border-color: var(--ink); box-shadow: var(--shadow); }
+.star-mark { font-size: .95em; }
+.pref-box { padding: 16px 22px; }
+.pref-box p { margin-top: 6px; font-size: 13.5px; color: var(--ink-2); line-height: 1.65; }

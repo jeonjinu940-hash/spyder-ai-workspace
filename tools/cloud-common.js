@@ -11,14 +11,14 @@ const crypto = require('crypto');
 const CONFIG = require('./cloud-config.json');   // { repo: "owner/name", pagesUrl }
 
 /* 암호화해서 올리는 데이터 파일 */
-const DATA_FILES = ['combine/records.js', 'combine/research.js', 'combine/proposals.js', 'csr/activities.js', 'csr/research.js', 'csr/proposals.js'];
+const DATA_FILES = ['combine/records.js', 'combine/research.js', 'combine/proposals.js', 'combine/feedback.js', 'csr/activities.js', 'csr/research.js', 'csr/proposals.js'];
 /* 웹 화면 파일 (OneDrive → 저장소 → docs/) */
 const SITE_FILES = ['index.html', 'projects.js', 'combine/index.html', 'combine/app.js', 'combine/app.css', 'csr/index.html', 'csr/app.js', 'csr/app.css'];
 const SITE_DIRS = ['assets'];
 /* 클라우드에서 실행할 코드 */
 const CODE_FILES = ['tools/claude-runner.js', 'tools/research-agent.js', 'tools/proposal-agent.js', 'tools/csr-common.js',
   'tools/csr-research-agent.js', 'tools/csr-proposal-agent.js', 'tools/deck-agent.js', 'tools/deck-spec.js', 'tools/combine-data.js', 'tools/cloud-common.js', 'tools/cloud-config.json', 'tools/cloud-run.js', 'tools/web-gate.js',
-  'tools/relay.js', 'tools/cloud-develop.js', 'tools/csr-develop-agent.js', 'tools/combine-develop-agent.js'];
+  'tools/relay.js', 'tools/cloud-develop.js', 'tools/csr-develop-agent.js', 'tools/combine-develop-agent.js', 'tools/feedback.js', 'tools/combine-benchmark.md'];
 /* [원본 경로(tools/cloud/...), 저장소 경로] */
 const MAPPED_FILES = [['tools/cloud/hourly.yml', '.github/workflows/hourly.yml'], ['tools/cloud/develop.yml', '.github/workflows/develop.yml'],['tools/cloud/gitignore.txt', '.gitignore'], ['tools/cloud/README.md', 'README.md']];
 
@@ -74,6 +74,13 @@ function mergeData(rel, a, b) {
     d.items = union(a.data.items, b.data.items, i => normUrl(i.url)).sort(byDesc('date'));
   } else if (rel === 'combine/proposals.js') {
     for (const k of ['marketing', 'sns']) d[k] = union(a.data[k], b.data[k], p => p.id).sort(byDesc('created')).slice(0, 1000);
+    d.resetAt = maxStr(a.data.resetAt, b.data.resetAt);
+    const pa = a.data.preference, pb = b.data.preference;
+    d.preference = pa && pb ? (String(pb.at) > String(pa.at) ? pb : pa) : pa || pb;
+  } else if (rel === 'combine/feedback.js') {
+    // 중요·제거 표시: 항목별로 더 최근에 누른 쪽
+    d.items = { ...(b.data.items || {}) };
+    for (const [id, v] of Object.entries(a.data.items || {})) if (!d.items[id] || String(v.at) >= String(d.items[id].at)) d.items[id] = v;
   } else if (rel === 'csr/proposals.js') {
     d.items = union(a.data.items, b.data.items, p => p.id).sort(byDesc('created')).slice(0, 1000);
   } else return a;
