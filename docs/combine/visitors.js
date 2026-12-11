@@ -4,6 +4,7 @@
            → ?mode=stats&days=N&key=… 로 집계 결과만 받아 표시 (방문자 ID 등 개별 기록은 받지 않음)
    설정:   combine/visitors-config.js (이 PC·노트북 OneDrive 에만 있음 — 키가 들어 있어 클라우드·웹 버전에 올리지 않음)
    스크립트 원본: 컴바인 웹사이트 폴더 tools/visitor-sheet/Code.gs
+   행동 분석(2026-12-11): 같은 시트 '이벤트 기록'(SHOP 상품 클릭·체류 시간·나의 기록 조회·검색·필터) 집계 = 응답의 events
    app.js 는 ROUTES.visitors 에서 CombineVisitors.view() 를 부르고, 데이터가 오면 onUpdate 로 다시 그린다. */
 (() => {
   'use strict';
@@ -22,18 +23,20 @@
   const SECTION = p => {
     if (p === '/' || p === '') return '홈';
     if (p.startsWith('/players/')) return '선수 상세';
-    return { '/schools': '참가 학교', '/records': '선수 기록', '/rankings': '실시간 순위', '/my': '나의 기록 보기', '/shop': 'SHOP' }[p] || p;
+    return { '/schools': '참가 학교', '/records': '선수 기록', '/rankings': '실시간 순위', '/my': '나의 기록 보기', '/shop': 'SHOP', '/gallery': '갤러리', '/about': '측정 종목' }[p] || p;
   };
   const schoolOfPlayer = p => { const id = p.replace('/players/', '').replace(/-\d+$/, ''); return SCHOOLS[decodeURIComponent(id)] || id; };
 
   const cfg = () => window.COMBINE_VISITORS_CONFIG || null;
-  const st = { days: 30, data: null, loading: false, error: '', at: 0 };
+  const st = { days: 30, data: null, loading: false, error: '', at: 0, tried: null };
   let onUpdate = () => {};
 
   async function load(force) {
     const c = cfg();
     if (!c || !c.endpoint || !c.key || st.loading) return;
-    if (!force && st.data && st.data.days === st.days && Date.now() - st.at < 60000) return;
+    // 같은 기간은 성공·실패와 관계없이 1분에 한 번만 요청 (실패 시 화면 갱신 → 재요청 무한 반복 방지)
+    if (!force && st.tried === st.days && Date.now() - st.at < 60000) return;
+    st.tried = st.days; st.at = Date.now();
     st.loading = true; st.error = ''; // 화면은 호출한 쪽(view 또는 버튼)이 그림
     try {
       const r = await fetch(`${c.endpoint}?mode=stats&days=${st.days}&key=${encodeURIComponent(c.key)}`, { redirect: 'follow' });
@@ -41,7 +44,7 @@
       if (d.error === 'unauthorized') throw new Error('조회 키가 맞지 않습니다. 시트의 Apps Script 를 새 코드로 바꿔 새 버전으로 배포했는지 확인하세요.');
       if (!d.ok && 'today' in d) throw new Error('방문자 기록 시트의 Apps Script 가 아직 이전 버전입니다. 새 코드를 붙여넣고 [배포 → 배포 관리 → 새 버전]으로 배포하면 바로 표시됩니다.');
       if (!d.ok) throw new Error(d.error || '집계 응답이 올바르지 않습니다.');
-      st.data = d; st.at = Date.now();
+      st.data = d;
     } catch (e) {
       st.error = e.message || String(e);
     } finally {
@@ -114,7 +117,7 @@
         <div>
           <div class="eyebrow">Visitor Analytics · 컴바인 웹사이트</div>
           <h2>${d ? `${PERIODS.find(p => p[0] === st.days)?.[1] || `최근 ${st.days}일`} 방문자 ${num(d.totals.visitors)}명 · 페이지뷰 ${num(d.totals.pageviews)}회` : st.error ? '방문자 데이터를 불러오지 못했습니다' : '방문자 데이터를 불러오는 중…'}</h2>
-          <p class="muted">${d ? `집계 ${esc(d.generatedAt)} · 방문 기록 구글 시트 실시간 집계${d.totals.firstLogDate ? ` · 기록 시작 ${esc(d.totals.firstLogDate)}` : ''}` : '구글 시트에서 실시간으로 집계합니다.'}</p>
+          <p class="muted">${d ? `집계 ${esc(new Date(d.generatedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))} ·방문 기록 구글 시트 실시간 집계${d.totals.firstLogDate ? ` · 기록 시작 ${esc(d.totals.firstLogDate)}` : ''}` : '구글 시트에서 실시간으로 집계합니다.'}</p>
         </div>
         <a class="btn" href="${SITE}" target="_blank" rel="noopener">웹사이트 열기 ↗</a>
       </div>`;
@@ -178,16 +181,65 @@
         </table></div>
       </div>
 
+      ${behavior(d)}
+
       <div class="panel">
-        <div class="panel-h"><h3>아직 수집하지 않는 지표</h3><span class="badge">연동 필요</span></div>
+        <div class="panel-h"><h3>외부 분석 도구 · 아직 수집하지 않는 지표</h3></div>
         <div class="rows">
           ${[
-            ['온라인몰 이동 수 · 상품별 클릭', 'SHOP 상품 카드 클릭 이벤트 기록 추가 필요'],
-            ['선수·학교 검색 횟수, 기록 필터', '검색·필터 이벤트 기록 추가 필요'],
-            ['평균 체류 시간 · 히트맵', 'GA4 · Microsoft Clarity 연동 필요 (측정 ID 필요)'],
-            ['전용 쿠폰 사용 · 구매 전환 · 매출', '온라인몰 쿠폰·주문 데이터 연동 필요'],
-          ].map(([a, b]) => `<div class="row"><div class="grow"><div class="t">${a}</div><div class="d">${b}</div></div><span class="muted" style="font-size:12px">데이터 없음</span></div>`).join('')}
+            ['히트맵 · 세션 녹화 (어디를 누르고 어디까지 스크롤했는지)', 'Microsoft Clarity — 프로젝트 ID 를 사이트에 넣으면 clarity.microsoft.com 에서 확인', 'https://clarity.microsoft.com/projects', 'Clarity 열기'],
+            ['유입 채널 · 캠페인 · 지역 상세', 'Google Analytics 4 — 측정 ID 를 사이트에 넣으면 analytics.google.com 에서 확인', 'https://analytics.google.com/', 'GA4 열기'],
+            ['전용 쿠폰 사용 · 구매 전환 · 매출', '온라인몰 쿠폰·주문 데이터 연동 필요 (사이트 밖 온라인몰에서 일어나는 일)', '', '데이터 없음'],
+          ].map(([a, b, href, l]) => `<div class="row"><div class="grow"><div class="t">${a}</div><div class="d">${b}</div></div>${href ? `<a class="btn btn-ghost btn-sm" href="${href}" target="_blank" rel="noopener">${l} ↗</a>` : `<span class="muted" style="font-size:12px">${l}</span>`}</div>`).join('')}
         </div>
+      </div>`;
+  }
+
+  /* ───── 행동 분석 (시트 '이벤트 기록') ───── */
+  const dur = s => { s = Math.round(s || 0); return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`; };
+  const FILTER = { region: '지역', school: '학교', position: '포지션', sort: '정렬' };
+  const SORT = { fastest: '빠른 기록순', slowest: '느린 기록순', name: '이름순', school: '학교순' };
+  const REGION = { seoul: '서울', busan: '부산', daegu: '대구', incheon: '인천', gwangju: '광주', daejeon: '대전', ulsan: '울산', sejong: '세종', gyeonggi: '경기도', gangwon: '강원도', chungbuk: '충청북도', chungnam: '충청남도', jeonbuk: '전라북도', jeonnam: '전남', gyeongbuk: '경상북도', gyeongnam: '경상남도', jeju: '제주' };
+  const filterLabel = f => `${FILTER[f.type] || f.type} · ${({ school: SCHOOLS, sort: SORT, region: REGION }[f.type] || {})[f.value] || f.value}`;
+
+  function behavior(d) {
+    const e = d.events;
+    const t = d.totals;
+    if (!e) return '';
+    if (!e.firstDate) {
+      return `<div class="panel"><div class="panel-h"><h3>행동 분석</h3><span class="badge">수집 대기</span></div>
+        <div class="empty">SHOP 상품 클릭 · 체류 시간 · 나의 기록 조회 · 검색 기록이 아직 없습니다. 사이트 방문이 생기면 자동으로 쌓입니다.</div></div>`;
+    }
+    const lk = e.lookups || {};
+    const lkAll = (lk.found || 0) + (lk.notfound || 0) + (lk.error || 0);
+    // 페이지별 평균 체류 → 메뉴별로 합침
+    const sec = {};
+    e.dwellPages.forEach(p => { const k = SECTION(p.k); (sec[k] = sec[k] || { k, sec: 0, pv: 0 }); sec[k].sec += p.sec; sec[k].pv += p.pv; });
+    const dwellRows = Object.values(sec).filter(x => x.pv).map(x => ({ ...x, avg: x.sec / x.pv })).sort((a, b) => b.pv - a.pv).slice(0, 8);
+    return `
+      <div class="panel" style="padding:14px 18px"><div class="panel-h" style="margin:0"><h3>행동 분석</h3>
+        <span class="muted" style="font-size:12px">이벤트 기록 시작 ${esc(e.firstDate)} · 이름·아이디·검색어는 수집하지 않음</span></div></div>
+      <div class="grid g4">
+        ${kpi('온라인몰 이동', num(e.shopClicks), '회', `${change(e.shopClicks, e.prevShopClicks)} · ${num(e.shopClickers)}명`)}
+        ${kpi('SHOP 클릭률', `${pct(e.shopClickers, t.shopVisitors)}`, '%', `SHOP 방문자 ${num(t.shopVisitors)}명 중 ${num(e.shopClickers)}명 상품 클릭`)}
+        ${kpi('평균 체류 시간', dur(e.avgSession), '', `방문 1회 기준 · 페이지당 ${dur(t.pageviews ? e.dwellSeconds / t.pageviews : 0)}`)}
+        ${kpi('나의 기록 조회', num(lkAll), '회', `성공 ${num(lk.found || 0)} · 실패 ${num(lk.notfound || 0)}${lk.error ? ` · 오류 ${num(lk.error)}` : ''} (성공률 ${pct(lk.found || 0, lkAll)}%)`)}
+      </div>
+      <div class="grid g2">
+        <div class="panel">
+          <div class="panel-h"><h3>상품별 클릭</h3><span class="muted" style="font-size:12px">누르면 온라인몰로 이동</span></div>
+          ${barList(e.products, { label: x => x.label || x.id, value: x => x.clicks, unit: '회', total: e.shopClicks })}
+        </div>
+        <div class="panel">
+          <div class="panel-h"><h3>메뉴별 평균 체류 시간</h3><span class="muted" style="font-size:12px">페이지뷰 1회당 · 화면을 보고 있던 시간만</span></div>
+          ${dwellRows.length ? `<div class="va-bars">${dwellRows.map(x => `
+            <div class="va-bar"><div class="va-bar-t"><span>${esc(x.k)}</span><b>${dur(x.avg)} <small class="muted">${num(x.pv)}회</small></b></div>
+            <div class="bar"><i style="width:${Math.max(3, (x.avg / Math.max(...dwellRows.map(y => y.avg))) * 100)}%"></i></div></div>`).join('')}</div>` : '<div class="empty">데이터 없음</div>'}
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-h"><h3>선수 기록 검색 · 필터</h3><span class="muted" style="font-size:12px">검색 ${num(e.searches)}회 · ${num(e.searchVisitors)}명 (검색어는 저장하지 않음)</span></div>
+        ${barList(e.filters, { label: filterLabel, value: x => x.n, unit: '회' })}
       </div>`;
   }
 
