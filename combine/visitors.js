@@ -23,7 +23,8 @@
   const SECTION = p => {
     if (p === '/' || p === '') return '홈';
     if (p.startsWith('/players/')) return '선수 상세';
-    return { '/schools': '참가 학교', '/records': '선수 기록', '/rankings': '실시간 순위', '/my': '나의 기록 보기', '/shop': 'SHOP', '/gallery': '갤러리', '/about': '측정 종목' }[p] || p;
+    // 사이트에 없는 주소(/x, /설 같은 오타 접속)는 null → 집계·표에서 뺌
+    return { '/schools': '참가 학교', '/records': '선수 기록', '/rankings': '실시간 순위', '/my': '나의 기록 보기', '/shop': 'SHOP', '/gallery': '갤러리', '/about': '측정 종목' }[p.replace(/\/+$/, '')] || null;
   };
   const schoolOfPlayer = p => { const id = p.replace('/players/', '').replace(/-\d+$/, ''); return SCHOOLS[decodeURIComponent(id)] || id; };
 
@@ -94,7 +95,7 @@
   // 같은 메뉴끼리 합치기 (선수 상세 여러 개 → 하나)
   function bySection(pages) {
     const m = {};
-    pages.forEach(p => { const k = SECTION(p.k); (m[k] = m[k] || { k, pv: 0, v: 0 }); m[k].pv += p.pv; m[k].v = Math.max(m[k].v, p.v); });
+    pages.forEach(p => { const k = SECTION(p.k); if (!k) return; (m[k] = m[k] || { k, pv: 0, v: 0 }); m[k].pv += p.pv; m[k].v = Math.max(m[k].v, p.v); });
     return Object.values(m).sort((a, b) => b.pv - a.pv);
   }
 
@@ -150,7 +151,7 @@
       <div class="grid g2">
         <div class="panel">
           <div class="panel-h"><h3>메뉴별 조회</h3><span class="muted" style="font-size:12px">페이지뷰 기준</span></div>
-          ${barList(sections, { value: x => x.pv, unit: '회', total: t.pageviews })}
+          ${barList(sections, { value: x => x.pv, unit: '회', total: sections.reduce((s, x) => s + x.pv, 0) })}
         </div>
         <div class="panel">
           <div class="panel-h"><h3>유입 경로</h3><span class="muted" style="font-size:12px">사이트에 처음 들어온 경로</span></div>
@@ -177,7 +178,7 @@
         <div class="panel-h"><h3>최근 방문 30건</h3><span class="muted" style="font-size:12px">개인을 알 수 있는 정보는 수집하지 않습니다</span></div>
         <div class="tbl-wrap"><table class="tbl" style="min-width:620px">
           <thead><tr><th>시간</th><th>페이지</th><th>기기</th><th>브라우저</th><th>유입</th></tr></thead>
-          <tbody>${d.recent.map(r => `<tr><td>${esc(r.time.slice(5, 16))}</td><td><b>${esc(SECTION(r.path.split('?')[0]))}</b> <span class="muted">${esc(r.path)}</span></td><td>${esc(r.device)}</td><td>${esc(r.browser)}</td><td>${esc(r.ref)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">방문 기록이 없습니다.</td></tr>'}</tbody>
+          <tbody>${d.recent.filter(r => SECTION(r.path.split('?')[0])).map(r => `<tr><td>${esc(r.time.slice(5, 16))}</td><td><b>${esc(SECTION(r.path.split('?')[0]))}</b> <span class="muted">${esc(r.path)}</span></td><td>${esc(r.device)}</td><td>${esc(r.browser)}</td><td>${esc(r.ref)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">방문 기록이 없습니다.</td></tr>'}</tbody>
         </table></div>
       </div>
 
@@ -214,7 +215,7 @@
     const lkAll = (lk.found || 0) + (lk.notfound || 0) + (lk.error || 0);
     // 페이지별 평균 체류 → 메뉴별로 합침
     const sec = {};
-    e.dwellPages.forEach(p => { const k = SECTION(p.k); (sec[k] = sec[k] || { k, sec: 0, pv: 0 }); sec[k].sec += p.sec; sec[k].pv += p.pv; });
+    e.dwellPages.forEach(p => { const k = SECTION(p.k); if (!k) return; (sec[k] = sec[k] || { k, sec: 0, pv: 0 }); sec[k].sec += p.sec; sec[k].pv += p.pv; });
     const dwellRows = Object.values(sec).filter(x => x.pv).map(x => ({ ...x, avg: x.sec / x.pv })).sort((a, b) => b.pv - a.pv).slice(0, 8);
     return `
       <div class="panel" style="padding:14px 18px"><div class="panel-h" style="margin:0"><h3>행동 분석</h3>
