@@ -11,3 +11,6 @@ csr/proposals.js
 tools/logs/
 tools/state/
 node_modules/
+
+# 방문자 분석 조회 키 (PC·노트북 전용)
+combine/visitors-config.js

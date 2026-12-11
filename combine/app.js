@@ -48,6 +48,7 @@
     trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
     sync: '<path d="M20 12a8 8 0 0 1-14.3 4.9M4 12A8 8 0 0 1 18.3 7.1"/><path d="M18 3v4.5h-4.5M6 21v-4.5h4.5"/>',
     box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   };
   const LOGO = '../assets/img/spyder-wordmark.png';
   const icon = (n, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24">${ICON[n]}</svg>`;
@@ -699,7 +700,11 @@
     research:  { idx: '01', label: 'Research', title: 'Research Dashboard', sub: '실제 사례 조사 및 축적 · 매시간 업데이트', icon: 'research', view: vResearch },
     proposal:  { idx: '02', label: 'Proposal', title: 'Proposal', sub: 'MARKETING · SNS 제안 · 매시간 자동 생성', icon: 'proposal', view: vProposal },
     operation: { idx: '03', label: 'Operation', title: 'Operation Manager', sub: '측정 일정 · SNS 업로드 일정 관리', icon: 'operation', view: vOperation },
+    /* 방문자 분석: combine/visitors.js (데이터는 웹사이트 방문 기록 구글 시트에서 실시간 집계) */
+    visitors:  { idx: '04', label: 'Visitors', title: 'Visitor Analytics', sub: '컴바인 웹사이트 방문자 분석 · 실시간', icon: 'chart',
+                 view: () => (window.CombineVisitors ? window.CombineVisitors.view() : '<div class="panel"><div class="empty">visitors.js 를 불러오지 못했습니다.</div></div>') },
   };
+  if (window.CombineVisitors) window.CombineVisitors.onUpdate(() => { if (route() === 'visitors' && !busy()) render(); });
   const route = () => { const r = location.hash.replace(/^#\/?/, '').split('?')[0]; return ROUTES[r] ? r : 'dashboard'; };
 
   function render() {

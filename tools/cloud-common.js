@@ -13,7 +13,7 @@ const CONFIG = require('./cloud-config.json');   // { repo: "owner/name", pagesU
 /* 암호화해서 올리는 데이터 파일 */
 const DATA_FILES = ['combine/records.js', 'combine/research.js', 'combine/proposals.js', 'combine/feedback.js', 'csr/activities.js', 'csr/research.js', 'csr/proposals.js'];
 /* 웹 화면 파일 (OneDrive → 저장소 → docs/) */
-const SITE_FILES = ['index.html', 'projects.js', 'combine/index.html', 'combine/app.js', 'combine/app.css', 'csr/index.html', 'csr/app.js', 'csr/app.css'];
+const SITE_FILES = ['index.html', 'projects.js', 'combine/index.html', 'combine/app.js', 'combine/app.css', 'combine/visitors.js', 'csr/index.html', 'csr/app.js', 'csr/app.css'];
 const SITE_DIRS = ['assets'];
 /* 클라우드에서 실행할 코드 */
 const CODE_FILES = ['tools/claude-runner.js', 'tools/research-agent.js', 'tools/proposal-agent.js', 'tools/csr-common.js',
