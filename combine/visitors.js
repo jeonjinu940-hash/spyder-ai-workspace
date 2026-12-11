@@ -187,8 +187,8 @@
         <div class="panel-h"><h3>외부 분석 도구 · 아직 수집하지 않는 지표</h3></div>
         <div class="rows">
           ${[
-            ['히트맵 · 세션 녹화 (어디를 누르고 어디까지 스크롤했는지)', 'Microsoft Clarity — 프로젝트 ID 를 사이트에 넣으면 clarity.microsoft.com 에서 확인', 'https://clarity.microsoft.com/projects', 'Clarity 열기'],
-            ['유입 채널 · 캠페인 · 지역 상세', 'Google Analytics 4 — 측정 ID 를 사이트에 넣으면 analytics.google.com 에서 확인', 'https://analytics.google.com/', 'GA4 열기'],
+            ['히트맵 · 세션 녹화 (어디를 누르고 어디까지 스크롤했는지)', 'Microsoft Clarity · 프로젝트 SPYDER COMBINE (2026-12-11 연결) — 상단 메뉴 열 지도 · 레코딩', 'https://clarity.microsoft.com/projects/view/zr68ac7ksw/dashboard', 'Clarity 열기'],
+            ['유입 채널 · 캠페인 · 지역 상세', 'Google Analytics 4 · 측정 ID G-14QRMR8W8Y (2026-12-11 연결) — 보고서 · 실시간', 'https://analytics.google.com/', 'GA4 열기'],
             ['전용 쿠폰 사용 · 구매 전환 · 매출', '온라인몰 쿠폰·주문 데이터 연동 필요 (사이트 밖 온라인몰에서 일어나는 일)', '', '데이터 없음'],
           ].map(([a, b, href, l]) => `<div class="row"><div class="grow"><div class="t">${a}</div><div class="d">${b}</div></div>${href ? `<a class="btn btn-ghost btn-sm" href="${href}" target="_blank" rel="noopener">${l} ↗</a>` : `<span class="muted" style="font-size:12px">${l}</span>`}</div>`).join('')}
         </div>
