@@ -5,6 +5,16 @@ const os = require('os');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
+
+/* 등록된 Claude 토큰(사용자 환경변수)을 항상 사용 — VS Code 등 토큰 등록 전에 켜진 프로그램에서 실행해도
+   만료된 로그인으로 실패하지 않게 (Windows 레지스트리 HKCU\Environment 에서 직접 읽음) */
+if (process.platform === 'win32' && !process.env.GITHUB_ACTIONS) {
+  try {
+    const out = require('child_process').execFileSync('reg', ['query', 'HKCU\\Environment', '/v', 'CLAUDE_CODE_OAUTH_TOKEN'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const m = /CLAUDE_CODE_OAUTH_TOKEN\s+REG_\w+\s+(\S+)/.exec(out);
+    if (m) process.env.CLAUDE_CODE_OAUTH_TOKEN = m[1];
+  } catch { /* 등록 안 됨 → 기존 로그인 사용 */ }
+}
 const LOG_DIR = path.join(__dirname, 'logs');
 fs.mkdirSync(LOG_DIR, { recursive: true });
 
