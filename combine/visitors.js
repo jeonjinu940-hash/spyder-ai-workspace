@@ -26,7 +26,6 @@
     // 사이트에 없는 주소(/x, /설 같은 오타 접속)는 null → 집계·표에서 뺌
     return { '/schools': '참가 학교', '/records': '선수 기록', '/rankings': '실시간 순위', '/my': '나의 기록 보기', '/shop': 'SHOP', '/gallery': '갤러리', '/about': '측정 종목' }[p.replace(/\/+$/, '')] || null;
   };
-  const schoolOfPlayer = p => { const id = p.replace('/players/', '').replace(/-\d+$/, ''); return SCHOOLS[decodeURIComponent(id)] || id; };
 
   const cfg = () => window.COMBINE_VISITORS_CONFIG || null;
   const st = { days: 30, data: null, loading: false, error: '', at: 0, tried: null };
@@ -62,18 +61,55 @@
   };
   const kpi = (l, v, unit, sub) => `<div class="kpi glass"><div class="l">${l}</div><div class="v">${v}<small>${unit}</small></div><div class="s">${sub}</div></div>`;
 
+  /* 꺾은선 그래프: 가로 눈금선 + 왼쪽 숫자, 점에 마우스를 올리면 그날(그 시간) 숫자 표시.
+     선은 SVG(가로로 늘어나도 굵기 유지), 점·숫자·안내창은 HTML 로 겹쳐 그려 찌그러지지 않게 함 */
+  // 눈금 4칸이 1·2·5·10·20·25·50… 단위로 떨어지게 (13·38 같은 애매한 숫자 방지)
+  const niceMax = m => { const raw = Math.max(1, m) / 4; const p = 10 ** Math.floor(Math.log10(raw)); const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => s >= raw && Number.isInteger(s)) || 10 * p; return step * 4; };
+  function lineChart({ labels, tips, series, xTick, height = 200 }) {
+    const n = labels.length;
+    const top = niceMax(Math.max(1, ...series.flatMap(s => s.values)));
+    const H = 100; // SVG 세로 좌표 (0~100)
+    const x = i => ((i + 0.5) / n) * 1000;
+    const y = v => H - (v / top) * H;
+    const xp = i => ((i + 0.5) / n) * 100;
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => Math.round(top * f));
+    const path = vals => vals.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(2)}`).join('');
+    const main = series[0];
+    const area = `${path(main.values)}L${x(n - 1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z`;
+    const peak = main.values.indexOf(Math.max(...main.values));
+    return `<div class="va-lc" style="--h:${height}px">
+      <div class="va-lc-y">${ticks.map(t => `<span style="top:${(y(t) / H) * 100}%">${num(t)}</span>`).join('')}</div>
+      <div class="va-lc-main">
+        <div class="va-lc-plot">
+          <svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none" aria-hidden="true">
+            ${ticks.map(t => `<line x1="0" x2="1000" y1="${y(t)}" y2="${y(t)}" class="grid"/>`).join('')}
+            <path d="${area}" class="area"/>
+            ${series.map((s, k) => `<path d="${path(s.values)}" class="ln ln${k}"/>`).join('')}
+          </svg>
+          ${series.map((s, k) => s.values.map((v, i) => v || k === 0 ? `<i class="dot d${k}" style="left:${xp(i)}%;top:${(y(v) / H) * 100}%"></i>` : '').join('')).join('')}
+          ${main.values[peak] ? `<em class="va-lc-peak" style="left:${xp(peak)}%;top:${(y(main.values[peak]) / H) * 100}%">${num(main.values[peak])}</em>` : ''}
+          ${labels.map((l, i) => `<div class="hit" style="left:${(i / n) * 100}%;width:${100 / n}%"><div class="tip ${i > n * 0.7 ? 'r' : ''}"><b>${esc(tips[i])}</b>${series.map((s, k) => `<span><i class="d${k}"></i>${s.name} ${num(s.values[i])}${s.unit}</span>`).join('')}</div></div>`).join('')}
+        </div>
+        <div class="va-lc-x">${labels.map((l, i) => (xTick(i) ? `<span style="left:${xp(i)}%">${esc(l)}</span>` : '')).join('')}</div>
+      </div>
+    </div>
+    <div class="va-legend">${series.map((s, k) => `<span><i class="d${k}"></i>${s.name}</span>`).join('')}</div>`;
+  }
+
   function trend(daily) {
-    const max = Math.max(1, ...daily.map(d => d.pageviews));
-    const W = 100 / daily.length;
-    const step = daily.length > 31 ? 7 : daily.length > 10 ? 3 : 1;
-    return `<div class="va-trend">
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-        ${daily.map((d, i) => `<rect x="${i * W + W * 0.18}" y="${40 - (d.pageviews / max) * 38}" width="${W * 0.64}" height="${(d.pageviews / max) * 38}" class="pv"><title>${d.date} 페이지뷰 ${d.pageviews}</title></rect>
-          <rect x="${i * W + W * 0.3}" y="${40 - (d.visitors / max) * 38}" width="${W * 0.4}" height="${(d.visitors / max) * 38}" class="vs"><title>${d.date} 방문자 ${d.visitors}</title></rect>`).join('')}
-      </svg>
-      <div class="va-axis">${daily.map((d, i) => `<span style="width:${W}%">${i % step === 0 || i === daily.length - 1 ? `${+d.date.slice(5, 7)}.${+d.date.slice(8)}` : ''}</span>`).join('')}</div>
-      <div class="va-legend"><span><i class="vs"></i>방문자</span><span><i class="pv"></i>페이지뷰</span><span class="muted">최대 ${num(max)}</span></div>
-    </div>`;
+    const n = daily.length;
+    const step = n > 31 ? 7 : n > 10 ? 3 : 1;
+    const md = d => `${+d.date.slice(5, 7)}.${+d.date.slice(8)}`;
+    return lineChart({
+      labels: daily.map(md),
+      tips: daily.map(d => `${md(d)} (${'일월화수목금토'[new Date(d.date + 'T00:00:00').getDay()]})`),
+      series: [
+        { name: '페이지뷰', unit: '회', values: daily.map(d => d.pageviews) },
+        { name: '방문자', unit: '명', values: daily.map(d => d.visitors) },
+      ],
+      xTick: i => (n - 1 - i) % step === 0,
+      height: 220,
+    });
   }
 
   function barList(items, { label = x => x.k, value = x => x.v, unit = '명', total } = {}) {
@@ -88,8 +124,26 @@
 
   function hoursChart(h) {
     const vals = Array.from({ length: 24 }, (_, i) => h[String(i).padStart(2, '0')] || 0);
-    const max = Math.max(1, ...vals);
-    return `<div class="va-hours">${vals.map((v, i) => `<div class="va-h" title="${i}시 ${v}회"><i style="height:${(v / max) * 100}%"></i><span>${i % 3 === 0 ? i : ''}</span></div>`).join('')}</div>`;
+    return lineChart({
+      labels: vals.map((_, i) => `${i}시`),
+      tips: vals.map((_, i) => `${i}시 ~ ${i + 1}시`),
+      series: [{ name: '페이지뷰', unit: '회', values: vals }],
+      xTick: i => i % 3 === 0,
+      height: 170,
+    });
+  }
+
+  // 유입 경로 이름 정리 — 예전 기록(직접·직접 방문·사이트 주소)도 새 이름으로 합침
+  const SRC_HOSTS = [[/instagram\.com/, '인스타그램'], [/threads\./, '스레드'], [/facebook\.com|fb\.me/, '페이스북'], [/kakao/, '카카오톡'], [/search\.naver/, '네이버 검색'], [/naver\./, '네이버'], [/google\./, '구글 검색'], [/daum\.net/, '다음 검색'], [/youtube\.com|youtu\.be/, '유튜브'], [/band\.us/, '밴드'], [/spyder\.co\.kr/, '스파이더 온라인몰'], [/onrender\.com|localhost/, '주소 입력·북마크']];
+  const sourceName = k => {
+    if (!k || /^직접|알 수 없음/.test(k)) return '주소 입력·북마크';
+    const h = SRC_HOSTS.find(([re]) => re.test(k));
+    return h ? h[1] : k.replace(/^(www|m|l)\./, '').split('/')[0];
+  };
+  function bySource(refs) {
+    const m = {};
+    refs.forEach(r => { const k = sourceName(r.k); (m[k] = m[k] || { k, pv: 0, v: 0 }); m[k].pv += r.pv; m[k].v += r.v; });
+    return Object.values(m).sort((a, b) => b.v - a.v || b.pv - a.pv);
   }
 
   // 같은 메뉴끼리 합치기 (선수 상세 여러 개 → 하나)
@@ -128,9 +182,6 @@
     }
     const t = d.totals;
     const sections = bySection(d.pages);
-    const players = {};
-    d.pages.filter(p => p.k.startsWith('/players/')).forEach(p => { const s = schoolOfPlayer(p.k); players[s] = (players[s] || 0) + p.pv; });
-    const playerSchools = Object.entries(players).map(([k, pv]) => ({ k, pv })).sort((a, b) => b.pv - a.pv).slice(0, 10);
 
     return `${head}
       <div class="panel" style="padding:14px 18px"><div class="panel-h" style="margin:0"><h3>조회 기간</h3>${toolbar}</div>
@@ -144,8 +195,13 @@
       </div>
 
       <div class="panel">
-        <div class="panel-h"><h3>일별 방문 추이</h3><span class="muted" style="font-size:12px">막대에 마우스를 올리면 날짜별 숫자</span></div>
+        <div class="panel-h"><h3>일별 방문 추이</h3><span class="muted" style="font-size:12px">그래프에 마우스를 올리면 날짜별 숫자</span></div>
         ${trend(d.daily)}
+      </div>
+
+      <div class="panel">
+        <div class="panel-h"><h3>시간대별 방문</h3><span class="muted" style="font-size:12px">페이지뷰 · 한국 시간 · 그래프에 마우스를 올리면 숫자</span></div>
+        ${hoursChart(d.hours)}
       </div>
 
       <div class="grid g2">
@@ -154,8 +210,9 @@
           ${barList(sections, { value: x => x.pv, unit: '회', total: sections.reduce((s, x) => s + x.pv, 0) })}
         </div>
         <div class="panel">
-          <div class="panel-h"><h3>유입 경로</h3><span class="muted" style="font-size:12px">사이트에 처음 들어온 경로</span></div>
-          ${barList(d.referrers.map(r => ({ ...r })), { label: x => x.k, value: x => x.pv, unit: '회' })}
+          <div class="panel-h"><h3>유입 경로</h3><span class="muted" style="font-size:12px">어디서 링크를 눌러 들어왔는지 · 방문 1회 기준</span></div>
+          ${(() => { const src = bySource(d.referrers); return barList(src, { value: x => x.pv, unit: '회', total: src.reduce((s, x) => s + x.pv, 0) }); })()}
+          <p class="muted" style="font-size:11.5px;margin-top:14px;line-height:1.6">인스타그램 배포 링크: <b>${SITE}/?utm_source=instagram&amp;utm_medium=bio</b> (프로필) · <b>…&amp;utm_medium=story</b> (스토리) · <b>…&amp;utm_medium=post</b> (게시물) → '인스타그램 · 스토리'처럼 표시</p>
         </div>
       </div>
 
@@ -163,29 +220,17 @@
         <div class="panel">
           <div class="panel-h"><h3>기기</h3></div>
           ${barList(d.devices, { value: x => x.v, unit: '명', total: t.visitors })}
-          <div class="panel-h" style="margin-top:18px"><h3>브라우저 · 앱</h3></div>
-          ${barList(d.browsers.slice(0, 6), { value: x => x.v, unit: '명', total: t.visitors })}
         </div>
         <div class="panel">
-          <div class="panel-h"><h3>선수 상세 조회 · 학교별</h3><span class="muted" style="font-size:12px">조회 TOP 10 (실력 순위 아님)</span></div>
-          ${barList(playerSchools, { value: x => x.pv, unit: '회' })}
-          <div class="panel-h" style="margin-top:18px"><h3>시간대별 방문</h3><span class="muted" style="font-size:12px">페이지뷰 · 한국 시간</span></div>
-          ${hoursChart(d.hours)}
+          <div class="panel-h"><h3>브라우저 · 앱</h3></div>
+          ${barList(d.browsers.slice(0, 6), { value: x => x.v, unit: '명', total: t.visitors })}
         </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-h"><h3>최근 방문 30건</h3><span class="muted" style="font-size:12px">개인을 알 수 있는 정보는 수집하지 않습니다</span></div>
-        <div class="tbl-wrap"><table class="tbl" style="min-width:620px">
-          <thead><tr><th>시간</th><th>페이지</th><th>기기</th><th>브라우저</th><th>유입</th></tr></thead>
-          <tbody>${d.recent.filter(r => SECTION(r.path.split('?')[0])).map(r => `<tr><td>${esc(r.time.slice(5, 16))}</td><td><b>${esc(SECTION(r.path.split('?')[0]))}</b> <span class="muted">${esc(r.path)}</span></td><td>${esc(r.device)}</td><td>${esc(r.browser)}</td><td>${esc(r.ref)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">방문 기록이 없습니다.</td></tr>'}</tbody>
-        </table></div>
       </div>
 
       ${behavior(d)}
 
       <div class="panel">
-        <div class="panel-h"><h3>외부 분석 도구 · 아직 수집하지 않는 지표</h3></div>
+        <div class="panel-h"><h3>외부 분석 도구</h3><span class="muted" style="font-size:12px">히트맵·GA4 는 수집 중 — 각 도구 화면에서 확인</span></div>
         <div class="rows">
           ${[
             ['히트맵 · 세션 녹화 (어디를 누르고 어디까지 스크롤했는지)', 'Microsoft Clarity · 프로젝트 SPYDER COMBINE (2026-12-11 연결) — 상단 메뉴 열 지도 · 레코딩', 'https://clarity.microsoft.com/projects/view/zr68ac7ksw/dashboard', 'Clarity 열기'],
@@ -216,7 +261,11 @@
     // 페이지별 평균 체류 → 메뉴별로 합침
     const sec = {};
     e.dwellPages.forEach(p => { const k = SECTION(p.k); if (!k) return; (sec[k] = sec[k] || { k, sec: 0, pv: 0 }); sec[k].sec += p.sec; sec[k].pv += p.pv; });
-    const dwellRows = Object.values(sec).filter(x => x.pv).map(x => ({ ...x, avg: x.sec / x.pv })).sort((a, b) => b.pv - a.pv).slice(0, 8);
+    // 검색: 학교 선택(filter school) / 선수 이름 검색(filter player = '이름 · 학교') — 지역·포지션·정렬은 표시 안 함
+    const pick = type => (e.filters || []).filter(f => f.type === type).map(f => ({ k: type === 'school' ? SCHOOLS[f.value] || f.value : f.value, n: f.n })).sort((a, b) => b.n - a.n).slice(0, 15);
+    const schoolSearch = pick('school');
+    const playerSearch = pick('player');
+    const dwellRows =Object.values(sec).filter(x => x.pv).map(x => ({ ...x, avg: x.sec / x.pv })).sort((a, b) => b.pv - a.pv).slice(0, 8);
     return `
       <div class="panel" style="padding:14px 18px"><div class="panel-h" style="margin:0"><h3>행동 분석</h3>
         <span class="muted" style="font-size:12px">이벤트 기록 시작 ${esc(e.firstDate)} · 이름·아이디·검색어는 수집하지 않음</span></div></div>
@@ -238,9 +287,16 @@
             <div class="bar"><i style="width:${Math.max(3, (x.avg / Math.max(...dwellRows.map(y => y.avg))) * 100)}%"></i></div></div>`).join('')}</div>` : '<div class="empty">데이터 없음</div>'}
         </div>
       </div>
-      <div class="panel">
-        <div class="panel-h"><h3>선수 기록 검색 · 필터</h3><span class="muted" style="font-size:12px">검색 ${num(e.searches)}회 · ${num(e.searchVisitors)}명 (검색어는 저장하지 않음)</span></div>
-        ${barList(e.filters, { label: filterLabel, value: x => x.n, unit: '회' })}
+      <div class="grid g2">
+        <div class="panel">
+          <div class="panel-h"><h3>학교 검색</h3><span class="muted" style="font-size:12px">선수 기록 탭 · 학교 선택</span></div>
+          ${barList(schoolSearch, { label: x => x.k, value: x => x.n, unit: '회', total: schoolSearch.reduce((s, x) => s + x.n, 0) })}
+        </div>
+        <div class="panel">
+          <div class="panel-h"><h3>선수 검색</h3><span class="muted" style="font-size:12px">이름 검색 ${num(e.searches)}회 · ${num(e.searchVisitors)}명</span></div>
+          ${barList(playerSearch, { label: x => x.k, value: x => x.n, unit: '회', total: playerSearch.reduce((s, x) => s + x.n, 0) })}
+          <p class="muted" style="font-size:11.5px;margin-top:14px">공개된 선수 이름과 맞는 검색만 표시 · 검색어 원문은 저장하지 않음 (12.11 이후 검색부터)</p>
+        </div>
       </div>`;
   }
 
@@ -256,17 +312,31 @@
   const css = document.createElement('style');
   css.textContent = `
     .va-chg{font-size:12px;color:var(--muted)} .va-chg.up{color:#1f8a4c} .va-chg.down{color:#c0392b}
-    .va-trend svg{width:100%;height:180px;display:block}
-    .va-trend rect.pv{fill:#d9dade} .va-trend rect.vs{fill:#111}
-    .va-axis{display:flex;margin-top:6px;font-size:11px;color:var(--muted)} .va-axis span{text-align:center;white-space:nowrap;overflow:visible}
-    .va-legend{display:flex;gap:16px;margin-top:10px;font-size:12px;color:var(--ink-2)} .va-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
-    .va-legend i.vs{background:#111} .va-legend i.pv{background:#d9dade}
+    .va-lc{display:flex;gap:10px;margin-top:20px}
+    .va-lc-y{position:relative;height:var(--h);font-size:11px;color:var(--muted);min-width:28px}
+    .va-lc-y span{position:absolute;right:0;transform:translateY(-50%);line-height:1}
+    .va-lc-main{flex:1;min-width:0}
+    .va-lc-plot{position:relative;height:var(--h)}
+    .va-lc-plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+    .va-lc-plot .grid{stroke:#ececee;stroke-width:1;vector-effect:non-scaling-stroke}
+    .va-lc-plot .area{fill:rgba(17,17,17,.06)}
+    .va-lc-plot .ln{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+    .va-lc-plot .ln0{stroke:#111} .va-lc-plot .ln1{stroke:#c0392b;stroke-dasharray:5 4}
+    .va-lc-plot .dot{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#fff;border:2px solid #111;box-sizing:border-box;pointer-events:none}
+    .va-lc-plot .dot.d1{border-color:#c0392b}
+    .va-lc-peak{position:absolute;transform:translate(-50%,-150%);font-style:normal;font-size:11.5px;font-weight:700;color:#111;pointer-events:none;white-space:nowrap}
+    .va-lc-plot .hit{position:absolute;top:0;bottom:0;cursor:default}
+    .va-lc-plot .hit:hover{background:rgba(17,17,17,.045)}
+    .va-lc-plot .tip{display:none;position:absolute;top:-6px;left:50%;transform:translate(-50%,-100%);background:#111;color:#fff;border-radius:8px;padding:8px 10px;font-size:12px;white-space:nowrap;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+    .va-lc-plot .tip.r{left:auto;right:50%;transform:translateY(-100%)}
+    .va-lc-plot .tip b{display:block;margin-bottom:4px} .va-lc-plot .tip span{display:block;line-height:1.6}
+    .va-lc-plot .tip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#fff} .va-lc-plot .tip i.d1{background:#e5675a}
+    .va-lc-plot .hit:hover .tip{display:block}
+    .va-lc-x{position:relative;height:18px;margin-top:8px;font-size:11px;color:var(--muted)} .va-lc-x span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+    .va-legend{display:flex;gap:16px;margin-top:12px;font-size:12px;color:var(--ink-2)} .va-legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:3px;background:#111}
+    .va-legend i.d1{background:repeating-linear-gradient(90deg,#c0392b 0 5px,transparent 5px 8px)}
     .va-bars{display:flex;flex-direction:column;gap:12px}
     .va-bar-t{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;margin-bottom:5px} .va-bar-t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .va-hours{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;height:120px;align-items:end}
-    .va-h{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center}
-    .va-h i{display:block;background:#111;border-radius:3px 3px 0 0;min-height:2px}
-    .va-h span{font-size:10px;color:var(--muted);height:14px;margin-top:4px}
   `;
   document.head.appendChild(css);
 
