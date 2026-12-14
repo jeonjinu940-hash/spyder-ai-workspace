@@ -19,12 +19,12 @@ window.PROJECTS = [
     name: 'BASEBALL COMBINE',
     status: 'live',
     url: 'combine/index.html',
-    desc: '고교 야구부를 방문해 주루·악력을 측정하는 SPYDER 베이스볼 컴바인. 측정 기록 분석, 시장 조사, 마케팅 기획, 학교 운영, 카카오톡 커뮤니케이션까지 AI가 함께 관리합니다.',
+    desc: '고교 야구부를 방문해 주루·악력을 측정하는 SPYDER 베이스볼 컴바인. 측정 기록 분석, 시장 조사, 마케팅 기획, 학교 운영, 웹사이트 방문자 분석까지 AI가 함께 관리합니다.',
     modules: [
       ['01', 'Research Dashboard', '매시간 실제 사례 조사 및 축적'],
       ['02', 'Proposal', 'MARKETING · SNS 제안 매시간 자동 생성'],
       ['03', 'Operation Manager', '학교별 일정·측정·물품 증정 관리'],
-      ['04', 'KakaoTalk Assistant', '상황별 메시지 초안 선제 제안'],
+      ['04', 'Visitors', '컴바인 웹사이트 방문자·행동 분석'],
     ],
   },
   {
