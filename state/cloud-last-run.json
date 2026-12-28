@@ -1,10 +1,10 @@
 {
- "at": "2026-12-27T23:11:35.363Z",
+ "at": "2026-12-28T12:11:12.502Z",
  "results": [
-  "research-agent.js 성공 115초",
-  "proposal-agent.js 실패(1) 100초",
-  "csr-research-agent.js 성공 96초",
-  "csr-proposal-agent.js 성공 82초",
+  "research-agent.js 성공 112초",
+  "proposal-agent.js 성공 117초",
+  "csr-research-agent.js 성공 126초",
+  "csr-proposal-agent.js 성공 94초",
   "deck-agent.js 성공 0초"
  ]
 }
